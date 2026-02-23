@@ -1,14 +1,39 @@
 import Foundation
 import SwiftUI
 
+struct RenderDocument: Decodable {
+    let type: String
+    let root: ComponentNode?
+}
+
+enum ComponentKind: String, Decodable {
+    case vstack
+    case hstack
+    case text
+    case button
+}
+
+struct ComponentNode: Decodable {
+    let kind: ComponentKind
+    let id: String?
+    let text: String?
+    let action: String?
+    let spacing: Double?
+    let children: [ComponentNode]?
+}
+
 @MainActor
 final class RendererRuntime: ObservableObject {
-    @Published var message: String = "受信待機中..."
     @Published var socketPath: String
+    @Published var statusMessage: String = "初期化中..."
+    @Published var fallbackMessage: String?
+    @Published var document: RenderDocument?
+    @Published var lastAction: String?
 
     private let server: UnixSocketServer
     private let bootstrapper = ControllerBootstrapper()
     private var hasStarted = false
+    private let decoder = JSONDecoder()
 
     init() {
         let env = ProcessInfo.processInfo.environment
@@ -26,18 +51,42 @@ final class RendererRuntime: ObservableObject {
         do {
             try server.start { [weak self] incomingMessage in
                 Task { @MainActor in
-                    self?.message = incomingMessage
+                    self?.applyIncomingPayload(incomingMessage)
                 }
             }
-            message = "接続待機中: \(socketPath)"
+            statusMessage = "接続待機中: \(socketPath)"
         } catch {
-            message = "ソケット起動に失敗: \(error.localizedDescription)"
+            statusMessage = "ソケット起動に失敗: \(error.localizedDescription)"
             return
         }
 
         bootstrapper.launchIfConfigured(socketPath: socketPath)
     }
 
+    func handleAction(_ action: String?) {
+        guard let action, !action.isEmpty else {
+            lastAction = "Button タップ (action 未定義)"
+            return
+        }
+
+        lastAction = "Button タップ: \(action)"
+    }
+
+    private func applyIncomingPayload(_ incomingMessage: String) {
+        let data = Data(incomingMessage.utf8)
+        if let decoded = try? decoder.decode(RenderDocument.self, from: data),
+           decoded.type == "render",
+           decoded.root != nil {
+            document = decoded
+            fallbackMessage = nil
+            statusMessage = "SDUI ドキュメントを受信しました"
+            return
+        }
+
+        fallbackMessage = incomingMessage
+        document = nil
+        statusMessage = "プレーンテキストを受信しました"
+    }
 }
 
 struct ContentView: View {
@@ -49,14 +98,78 @@ struct ContentView: View {
                 .font(.system(size: 24, weight: .bold))
             Text("Socket: \(runtime.socketPath)")
                 .font(.system(size: 13, weight: .medium))
+            Text(runtime.statusMessage)
+                .font(.system(size: 13, weight: .regular))
+                .foregroundStyle(.secondary)
+            if let lastAction = runtime.lastAction {
+                Text(lastAction)
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(.secondary)
+            }
             Divider()
-            Text(runtime.message)
-                .font(.system(size: 18, weight: .regular))
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let root = runtime.document?.root {
+                        DynamicNodeView(node: root, onAction: runtime.handleAction)
+                    } else if let fallbackMessage = runtime.fallbackMessage {
+                        Text(fallbackMessage)
+                            .font(.system(size: 18, weight: .regular))
+                    } else {
+                        Text("受信待機中...")
+                            .font(.system(size: 18, weight: .regular))
+                    }
+                }
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer()
+            }
         }
         .padding(24)
-        .frame(minWidth: 520, minHeight: 240)
+        .frame(minWidth: 520, minHeight: 280)
+    }
+}
+
+struct DynamicNodeView: View {
+    let node: ComponentNode
+    let onAction: (String?) -> Void
+
+    var body: some View {
+        renderNode(node)
+    }
+
+    private func renderNode(_ node: ComponentNode) -> AnyView {
+        switch node.kind {
+        case .vstack:
+            return AnyView(
+                VStack(alignment: .leading, spacing: node.spacing ?? 8) {
+                    renderChildren(node.children ?? [])
+                }
+            )
+        case .hstack:
+            return AnyView(
+                HStack(alignment: .center, spacing: node.spacing ?? 8) {
+                    renderChildren(node.children ?? [])
+                }
+            )
+        case .text:
+            return AnyView(
+                Text(node.text ?? "")
+                    .font(.system(size: 16, weight: .regular))
+            )
+        case .button:
+            return AnyView(
+                Button(node.text ?? "Button") {
+                    onAction(node.action)
+                }
+                .buttonStyle(.borderedProminent)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func renderChildren(_ children: [ComponentNode]) -> some View {
+        ForEach(Array(children.enumerated()), id: \.offset) { _, child in
+            DynamicNodeView(node: child, onAction: onAction)
+        }
     }
 }
 
@@ -84,12 +197,15 @@ final class ControllerBootstrapper {
             return
         }
 
-        let launchMessage = env["STARGRACE_BOOTSTRAP_MESSAGE"] ?? "Hello Stargrace from Go Controller"
+        let launchMessage = env["STARGRACE_BOOTSTRAP_MESSAGE"] ?? "Hello from Stargrace Controller"
+        let launchMode = env["STARGRACE_BOOTSTRAP_MODE"] ?? "render"
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = [
             "--socket", socketPath,
             "--message", launchMessage,
+            "--mode", launchMode,
         ]
 
         let stdioPipe = Pipe()

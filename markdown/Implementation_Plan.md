@@ -1,30 +1,31 @@
-# Implementation Plan: Phase 1 PoC
+# Implementation Plan: Phase 2 SDUI 基礎実装
 
 ## 1. スコープ
 
-* 対象: UDS での一方向通信（Go -> Swift）と最小 UI 表示。
-* 非対象: 差分レンダリング、双方向イベント、複雑コンポーネント。
+* 対象: 共通スキーマ定義、Go DSL、4 基本コンポーネントの描画。
+* 非対象: イベントの Go 返送、差分レンダリング、MessagePack 置換。
 
 ## 2. 実装方針
 
 ### Go Controller
 
-* `controller/cmd/stargrace-controller/main.go` に単体実行可能な CLI を用意する。
-* 引数 `--socket` `--message` を受け取り、UDS に接続して 1 メッセージ送信する。
-* Renderer 起動待ちを吸収するため、接続リトライを持たせる。
+* `controller/stargrace/schema` に送受信 JSON スキーマを定義する。
+* `controller/stargrace/ui` にメソッドチェーン型 DSL を実装する。
+* `stargrace-controller` は `--mode render` を既定とし、DSL で組んだツリーを JSON 送信する。
 
 ### Swift Renderer
 
-* `renderer` を Swift Package として構築する。
-* `SwiftUI App` 内に UDS サーバーを内包し、受信文字列を `Text` に反映する。
-* `STARGRACE_CONTROLLER_PATH` が設定されている場合のみ Go プロセスを起動する。
+* 受信ペイロードを `RenderDocument` としてデコードする。
+* `Component Mapper` で `VStack`, `HStack`, `Button`, `Text` を再帰描画する。
+* JSON デコードに失敗した場合は Phase 1 互換でテキスト表示にフォールバックする。
 
 ### 実行補助
 
-* `Makefile` を追加し、ビルドと起動を短いコマンドで実行可能にする。
+* 既存 `Makefile` の `run-renderer` で Controller 自動起動まで含めて確認する。
 
 ## 3. 受け入れ検証
 
 * Go ビルド検証: `make build-controller`
 * Swift ビルド検証: `make build-renderer`
 * 統合起動検証: `make run-renderer`
+* フォールバック検証: `make run-controller SOCKET_PATH=/tmp/stargrace.sock` と `--mode text` の組み合わせでプレーンテキスト表示を確認する。

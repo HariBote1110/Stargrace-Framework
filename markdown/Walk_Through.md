@@ -1,4 +1,4 @@
-# Walk Through: Phase 1 の動作確認
+# Walk Through: Phase 2 の動作確認
 
 ## 前提
 
@@ -19,20 +19,26 @@ make build-controller
 make build-renderer
 ```
 
-3. Renderer を起動し、同時に Controller からメッセージを送る。
+3. Renderer を起動し、同時に Controller から SDUI ドキュメントを送る。
 
 ```bash
 make run-renderer
 ```
 
-4. Renderer のウィンドウ内に Controller から送信した文字列が表示されることを確認する。
+4. Renderer のウィンドウ内に、次の 4 種類が描画されることを確認する。
+
+* `VStack`
+* `HStack`
+* `Text`
+* `Button`
 
 ## 補助確認
 
-Controller のみを単体実行する場合:
+プレーンテキストのフォールバック確認:
 
 ```bash
-make run-controller
+make build-controller
+./bin/stargrace-controller --socket /tmp/stargrace.sock --mode text --message "plain text fallback"
 ```
 
-このコマンドは、指定ソケットで待受中の Renderer に 1 メッセージ送信する。
+このコマンドは、指定ソケットで待受中の Renderer に非 JSON 文字列を送り、テキスト表示へフォールバックさせる。
