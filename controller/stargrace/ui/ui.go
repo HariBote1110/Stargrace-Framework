@@ -22,11 +22,36 @@ func HStack(children ...*Element) *Element {
 	}).Child(children...)
 }
 
+func List(children ...*Element) *Element {
+	return (&Element{
+		node: &schema.Node{
+			Kind: schema.ComponentList,
+		},
+	}).Child(children...)
+}
+
+func ScrollView(children ...*Element) *Element {
+	return (&Element{
+		node: &schema.Node{
+			Kind: schema.ComponentScroll,
+		},
+	}).Child(children...)
+}
+
 func Text(value string) *Element {
 	return &Element{
 		node: &schema.Node{
 			Kind: schema.ComponentText,
 			Text: value,
+		},
+	}
+}
+
+func TextField(value string) *Element {
+	return &Element{
+		node: &schema.Node{
+			Kind:  schema.ComponentInput,
+			Value: value,
 		},
 	}
 }
@@ -47,6 +72,16 @@ func (e *Element) ID(value string) *Element {
 
 func (e *Element) Action(value string) *Element {
 	e.node.Action = value
+	return e
+}
+
+func (e *Element) Placeholder(value string) *Element {
+	e.node.Placeholder = value
+	return e
+}
+
+func (e *Element) Value(value string) *Element {
+	e.node.Value = value
 	return e
 }
 

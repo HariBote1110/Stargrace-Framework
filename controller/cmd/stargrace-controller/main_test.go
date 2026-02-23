@@ -6,32 +6,36 @@ import (
 	"github.com/yuki/stargrace-framework/controller/stargrace/schema"
 )
 
-func TestParseActionWithEventJSON(t *testing.T) {
-	action, err := parseAction(`{"type":"event","action":"increment"}`)
+func TestParseEventWithEventJSON(t *testing.T) {
+	event, err := parseEvent(`{"type":"event","action":"increment","value":"x"}`)
 	if err != nil {
-		t.Fatalf("parseAction が失敗しました: %v", err)
+		t.Fatalf("parseEvent が失敗しました: %v", err)
 	}
 
-	if action != "increment" {
-		t.Fatalf("action が不正です: %s", action)
+	if event.Action != "increment" {
+		t.Fatalf("action が不正です: %s", event.Action)
+	}
+
+	if event.Value != "x" {
+		t.Fatalf("value が不正です: %s", event.Value)
 	}
 }
 
-func TestParseActionRejectsInvalidType(t *testing.T) {
-	_, err := parseAction(`{"type":"render","action":"increment"}`)
+func TestParseEventRejectsInvalidType(t *testing.T) {
+	_, err := parseEvent(`{"type":"render","action":"increment"}`)
 	if err == nil {
 		t.Fatal("不正 type を拒否できていません")
 	}
 }
 
-func TestParseActionAllowsRawAction(t *testing.T) {
-	action, err := parseAction("reset")
+func TestParseEventAllowsRawAction(t *testing.T) {
+	event, err := parseEvent("reset")
 	if err != nil {
 		t.Fatalf("raw action の解析に失敗しました: %v", err)
 	}
 
-	if action != "reset" {
-		t.Fatalf("action が不正です: %s", action)
+	if event.Action != "reset" {
+		t.Fatalf("action が不正です: %s", event.Action)
 	}
 }
 

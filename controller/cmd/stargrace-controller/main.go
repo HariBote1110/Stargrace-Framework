@@ -70,13 +70,13 @@ func runCounterMode(socketPath, eventSocketPath, title string, retries int, retr
 	}
 
 	log.Printf("counter mode 起動: event_socket=%s", eventSocketPath)
-	return serveEvents(eventSocketPath, func(action string) error {
-		if !app.ApplyAction(action) {
-			log.Printf("未対応アクションを受信しました: %s", action)
+	return serveEvents(eventSocketPath, func(event schema.Event) error {
+		if !app.ApplyEvent(event) {
+			log.Printf("未対応アクションを受信しました: %s", event.Action)
 			return nil
 		}
 
-		log.Printf("イベント受信: action=%s count=%d", action, app.Count())
+		log.Printf("イベント受信: action=%s count=%d", event.Action, app.Count())
 		if err := sendRenderDocument(socketPath, app.RenderDocument(), retries, retryInterval); err != nil {
 			return fmt.Errorf("再レンダリング送信に失敗: %w", err)
 		}
@@ -107,7 +107,7 @@ func sendPayloadWithRetry(socketPath string, payload []byte, retries int, retryI
 	return nil
 }
 
-func serveEvents(eventSocketPath string, handler func(action string) error) error {
+func serveEvents(eventSocketPath string, handler func(event schema.Event) error) error {
 	if eventSocketPath == "" {
 		return errors.New("event socket path が空です")
 	}
@@ -143,31 +143,41 @@ func serveEvents(eventSocketPath string, handler func(action string) error) erro
 			continue
 		}
 
-		action, err := parseAction(raw)
+		event, err := parseEvent(raw)
 		if err != nil {
 			log.Printf("イベント解析に失敗しました: %v", err)
 			continue
 		}
 
-		if err := handler(action); err != nil {
+		if err := handler(event); err != nil {
 			log.Printf("イベント処理に失敗しました: %v", err)
 		}
 	}
 }
 
-func parseAction(raw string) (string, error) {
+func parseEvent(raw string) (schema.Event, error) {
 	var event schema.Event
 	if err := json.Unmarshal([]byte(raw), &event); err == nil {
 		if event.Type != "" && event.Type != schema.MessageTypeEvent {
-			return "", fmt.Errorf("不正なイベント type: %s", event.Type)
+			return schema.Event{}, fmt.Errorf("不正なイベント type: %s", event.Type)
 		}
+		event.Action = strings.TrimSpace(event.Action)
 		if event.Action == "" {
-			return "", errors.New("action が空です")
+			return schema.Event{}, errors.New("action が空です")
 		}
-		return event.Action, nil
+		event.Type = schema.MessageTypeEvent
+		return event, nil
 	}
 
-	return raw, nil
+	action := strings.TrimSpace(raw)
+	if action == "" {
+		return schema.Event{}, errors.New("action が空です")
+	}
+
+	return schema.Event{
+		Type:   schema.MessageTypeEvent,
+		Action: action,
+	}, nil
 }
 
 func dialWithRetry(socketPath string, retries int, retryInterval time.Duration) (net.Conn, error) {

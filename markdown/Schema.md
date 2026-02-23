@@ -1,4 +1,4 @@
-# Schema: Phase 3 双方向 SDUI
+# Schema: Phase 4 双方向 SDUI
 
 ## Render メッセージ
 
@@ -19,7 +19,8 @@
 ```json
 {
   "type": "event",
-  "action": "increment"
+  "action": "add_note",
+  "value": "my first note"
 }
 ```
 
@@ -32,19 +33,22 @@
 
 ### ノード共通
 
-* `kind`: `vstack` / `hstack` / `text` / `button`
+* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `text` / `textfield` / `button`
 * `id`: 任意の識別子
 * `spacing`: `vstack` / `hstack` で利用
 * `children`: `vstack` / `hstack` の子ノード配列
 * `text`: `text` の内容、`button` のラベル
+* `placeholder`: `textfield` のプレースホルダー
+* `value`: `textfield` の初期値
 * `action`: `button` の論理アクション名
 
 ### Event
 
 * `type`: `event` 固定。
 * `action`: `button` クリック時に送る論理アクション名。
+* `value`: `textfield` 送信時の入力値（任意）。
 
 ## 方針メモ
 
-* Phase 3 は実装容易性を優先し JSON を採用する。
-* Phase 4 以降で MessagePack または Protocol Buffers への置換を検討する。
+* Phase 4 は実装容易性を優先し JSON を採用する。
+* Phase 5 以降で MessagePack または Protocol Buffers への置換を検討する。

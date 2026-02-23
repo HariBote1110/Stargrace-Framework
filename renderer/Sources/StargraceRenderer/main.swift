@@ -10,7 +10,10 @@ struct RenderDocument: Decodable {
 enum ComponentKind: String, Decodable {
     case vstack
     case hstack
+    case list
+    case scrollview
     case text
+    case textfield
     case button
 }
 
@@ -18,6 +21,8 @@ struct ComponentNode: Decodable {
     let kind: ComponentKind
     let id: String?
     let text: String?
+    let placeholder: String?
+    let value: String?
     let action: String?
     let spacing: Double?
     let children: [ComponentNode]?
@@ -26,10 +31,40 @@ struct ComponentNode: Decodable {
 struct EventMessage: Encodable {
     let type: String
     let action: String
+    let value: String?
 
-    init(action: String) {
+    init(action: String, value: String? = nil) {
         self.type = "event"
         self.action = action
+        self.value = value
+    }
+}
+
+enum AppearanceMode: String, CaseIterable {
+    case system
+    case light
+    case dark
+
+    var title: String {
+        switch self {
+        case .system:
+            return "システム"
+        case .light:
+            return "ライト"
+        case .dark:
+            return "ダーク"
+        }
+    }
+
+    var colourScheme: ColorScheme? {
+        switch self {
+        case .system:
+            return nil
+        case .light:
+            return .light
+        case .dark:
+            return .dark
+        }
     }
 }
 
@@ -80,15 +115,19 @@ final class RendererRuntime: ObservableObject {
         bootstrapper.launchIfConfigured(socketPath: socketPath, eventSocketPath: eventSocketPath)
     }
 
-    func handleAction(_ action: String?) {
+    func handleAction(_ action: String?, value: String? = nil) {
         guard let action, !action.isEmpty else {
             lastAction = "Button タップ (action 未定義)"
             return
         }
 
         do {
-            try eventForwarder.sendAction(action)
-            lastAction = "Button タップ: \(action)"
+            try eventForwarder.sendAction(action, value: value)
+            if let value, !value.isEmpty {
+                lastAction = "イベント送信: \(action) [\(value)]"
+            } else {
+                lastAction = "イベント送信: \(action)"
+            }
             statusMessage = "イベントを送信しました"
         } catch {
             lastAction = "イベント送信失敗: \(action)"
@@ -134,23 +173,21 @@ struct ContentView: View {
             }
             Divider()
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let root = runtime.document?.root {
-                        DynamicNodeView(node: root, onAction: runtime.handleAction)
-                    } else if let fallbackMessage = runtime.fallbackMessage {
-                        Text(fallbackMessage)
-                            .font(.system(size: 18, weight: .regular))
-                    } else {
-                        Text("受信待機中...")
-                            .font(.system(size: 18, weight: .regular))
-                    }
+            Group {
+                if let root = runtime.document?.root {
+                    DynamicNodeView(node: root, onAction: runtime.handleAction)
+                } else if let fallbackMessage = runtime.fallbackMessage {
+                    Text(fallbackMessage)
+                        .font(.system(size: 18, weight: .regular))
+                } else {
+                    Text("受信待機中...")
+                        .font(.system(size: 18, weight: .regular))
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(24)
-        .frame(minWidth: 520, minHeight: 280)
+        .frame(minWidth: 640, minHeight: 420)
         .onAppear {
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
@@ -159,7 +196,7 @@ struct ContentView: View {
 
 struct DynamicNodeView: View {
     let node: ComponentNode
-    let onAction: (String?) -> Void
+    let onAction: (String?, String?) -> Void
 
     var body: some View {
         renderNode(node)
@@ -179,15 +216,36 @@ struct DynamicNodeView: View {
                     renderChildren(node.children ?? [])
                 }
             )
+        case .list:
+            return AnyView(
+                List {
+                    renderChildren(node.children ?? [])
+                }
+                .frame(minHeight: 140, maxHeight: 220)
+            )
+        case .scrollview:
+            return AnyView(
+                ScrollView {
+                    VStack(alignment: .leading, spacing: node.spacing ?? 8) {
+                        renderChildren(node.children ?? [])
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: 120, maxHeight: 200)
+            )
         case .text:
             return AnyView(
                 Text(node.text ?? "")
                     .font(.system(size: 16, weight: .regular))
             )
+        case .textfield:
+            return AnyView(
+                TextFieldNodeView(node: node, onAction: onAction)
+            )
         case .button:
             return AnyView(
                 Button(node.text ?? "Button") {
-                    onAction(node.action)
+                    onAction(node.action, nil)
                 }
                 .buttonStyle(.borderedProminent)
             )
@@ -199,6 +257,28 @@ struct DynamicNodeView: View {
         ForEach(Array(children.enumerated()), id: \.offset) { _, child in
             DynamicNodeView(node: child, onAction: onAction)
         }
+    }
+}
+
+struct TextFieldNodeView: View {
+    let node: ComponentNode
+    let onAction: (String?, String?) -> Void
+
+    @State private var text: String
+
+    init(node: ComponentNode, onAction: @escaping (String?, String?) -> Void) {
+        self.node = node
+        self.onAction = onAction
+        _text = State(initialValue: node.value ?? "")
+    }
+
+    var body: some View {
+        TextField(node.placeholder ?? "", text: $text)
+            .textFieldStyle(.roundedBorder)
+            .onSubmit {
+                onAction(node.action, text)
+                text = ""
+            }
     }
 }
 
@@ -223,6 +303,16 @@ final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
 struct StargraceRendererApp: App {
     @NSApplicationDelegateAdaptor(AppLifecycleDelegate.self) private var appDelegate
     @StateObject private var runtime = RendererRuntime()
+    @AppStorage("stargrace.appearance_mode") private var appearanceModeRawValue = AppearanceMode.system.rawValue
+
+    private var appearanceMode: AppearanceMode {
+        get {
+            AppearanceMode(rawValue: appearanceModeRawValue) ?? .system
+        }
+        set {
+            appearanceModeRawValue = newValue.rawValue
+        }
+    }
 
     init() {
         _ = NSApplication.shared.setActivationPolicy(.regular)
@@ -232,9 +322,36 @@ struct StargraceRendererApp: App {
         WindowGroup {
             ContentView()
                 .environmentObject(runtime)
+                .preferredColorScheme(appearanceMode.colourScheme)
                 .task {
                     runtime.start()
                 }
+        }
+        .commands {
+            CommandMenu("Stargrace") {
+                Button("+1") {
+                    runtime.handleAction("increment")
+                }
+                .keyboardShortcut("=", modifiers: [.command])
+
+                Button("-1") {
+                    runtime.handleAction("decrement")
+                }
+                .keyboardShortcut("-", modifiers: [.command])
+
+                Button("Reset") {
+                    runtime.handleAction("reset")
+                }
+                .keyboardShortcut("0", modifiers: [.command])
+
+                Divider()
+
+                Picker("外観", selection: $appearanceModeRawValue) {
+                    ForEach(AppearanceMode.allCases, id: \.rawValue) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
+                }
+            }
         }
     }
 }
@@ -346,8 +463,8 @@ final class EventForwarder {
         self.socketPath = socketPath
     }
 
-    func sendAction(_ action: String) throws {
-        let event = EventMessage(action: action)
+    func sendAction(_ action: String, value: String? = nil) throws {
+        let event = EventMessage(action: action, value: value)
         let encoded = try encoder.encode(event)
 
         var payload = encoded

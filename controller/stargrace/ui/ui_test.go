@@ -52,3 +52,26 @@ func TestChildIgnoresNilEntries(t *testing.T) {
 		t.Fatalf("unexpected child length: %d", len(root.node.Children))
 	}
 }
+
+func TestTextFieldCarriesPlaceholderAndValue(t *testing.T) {
+	field := TextField("hello").Placeholder("input").Action("submit_note")
+	if field == nil || field.node == nil {
+		t.Fatal("field should not be nil")
+	}
+
+	if field.node.Kind != schema.ComponentInput {
+		t.Fatalf("unexpected kind: %s", field.node.Kind)
+	}
+
+	if field.node.Placeholder != "input" {
+		t.Fatalf("unexpected placeholder: %s", field.node.Placeholder)
+	}
+
+	if field.node.Value != "hello" {
+		t.Fatalf("unexpected value: %s", field.node.Value)
+	}
+
+	if field.node.Action != "submit_note" {
+		t.Fatalf("unexpected action: %s", field.node.Action)
+	}
+}
