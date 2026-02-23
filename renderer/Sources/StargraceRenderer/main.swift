@@ -244,7 +244,8 @@ final class ControllerBootstrapper {
 
     func launchIfConfigured(socketPath: String, eventSocketPath: String) {
         let env = ProcessInfo.processInfo.environment
-        guard let executablePath = env["STARGRACE_CONTROLLER_PATH"], !executablePath.isEmpty else {
+        guard let executablePath = resolveControllerPath(environment: env) else {
+            NSLog("Controller を検出できなかったため起動を省略します")
             return
         }
 
@@ -281,6 +282,24 @@ final class ControllerBootstrapper {
             }
             NSLog("%@", text.trimmingCharacters(in: .newlines))
         }
+    }
+
+    private func resolveControllerPath(environment: [String: String]) -> String? {
+        if let configuredPath = environment["STARGRACE_CONTROLLER_PATH"], !configuredPath.isEmpty {
+            return configuredPath
+        }
+
+        if let executablePath = Bundle.main.executablePath {
+            let siblingControllerPath = URL(fileURLWithPath: executablePath)
+                .deletingLastPathComponent()
+                .appendingPathComponent("stargrace-controller")
+                .path
+            if FileManager.default.isExecutableFile(atPath: siblingControllerPath) {
+                return siblingControllerPath
+            }
+        }
+
+        return nil
     }
 
     func stop() {

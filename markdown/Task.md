@@ -1,17 +1,17 @@
-# Task: Phase 3 双方向インタラクション（Counter）
+# Task: Phase 4 `.app` バンドル配布基盤
 
 ## 背景
 
-`project.md` の Phase 3 として、Swift から Go へイベントを返送し、Go の状態更新に追従して再レンダリングできる最小系を実装する。
+`project.md` の Phase 4 に進み、個人利用を前提とした `.app` バンドル生成導線を整備する。
 
 ## 目的
 
-* Swift の `Button` タップが Go 側 Event Hub に通知されること。
-* Go の状態（Counter）更新後に Renderer へ再レンダリングを送信できること。
-* `make dev` 1 コマンドで Counter アプリの反復確認ができること。
+* `make bundle-app` で配布可能な `.app` を生成できること。
+* `.app` 内の Renderer が同梱 Controller を自動起動できること。
+* `make run-app` で生成済みバンドルをそのまま起動できること。
 
 ## 完了条件
 
-* Go 側に Counter 状態管理と Event Hub が追加される。
-* Swift 側に Event Forwarder が追加される。
-* `make dev` 起動後、`+1/-1/Reset` クリックで `Count` 表示が更新される。
+* `scripts/build_app.sh` が追加される。
+* `dist/Stargrace.app/Contents/MacOS/` に `StargraceRenderer` と `stargrace-controller` が配置される。
+* 環境変数未設定でも `.app` 起動時に Controller が検出される。

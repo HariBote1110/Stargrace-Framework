@@ -1,4 +1,5 @@
 /bin/
+/dist/
 /renderer/.build/
 /stargrace-controller
 *.dSYM/

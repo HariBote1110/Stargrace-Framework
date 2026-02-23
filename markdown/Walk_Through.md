@@ -1,4 +1,4 @@
-# Walk Through: Phase 3 Counter 動作確認
+# Walk Through: Phase 4 `.app` 生成と起動
 
 ## 前提
 
@@ -14,31 +14,36 @@ go version
 swift --version
 ```
 
-2. 1 コマンドで開発起動する。
+2. `.app` バンドルを生成する。
 
 ```bash
-make dev
+make bundle-app
 ```
 
-3. Renderer のウィンドウ内に、次の 4 種類が描画されることを確認する。
+3. 生成物を確認する。
 
-* `VStack`
-* `HStack`
-* `Text`
-* `Button`
+```bash
+ls -la dist/Stargrace.app/Contents/MacOS
+```
 
-4. `+1` `-1` `Reset` をクリックし、`Count` が更新されることを確認する。
+4. バンドルを起動する。
+
+```bash
+make run-app
+```
+
+5. 起動後に `+1` `-1` `Reset` をクリックし、`Count` が更新されることを確認する。
 
 ## 補助確認
 
-プレーンテキストのフォールバックを確認する場合:
+署名を省略して生成する場合:
 
 ```bash
-make dev-text MESSAGE="plain text fallback"
+./scripts/build_app.sh --no-sign
 ```
 
-任意のメッセージで試す場合:
+バンドル識別子と出力先を変更する場合:
 
 ```bash
-make dev MESSAGE="Counter ready"
+./scripts/build_app.sh --bundle-id com.example.stargrace --output-dir ./artifacts
 ```
