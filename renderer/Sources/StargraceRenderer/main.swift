@@ -127,6 +127,7 @@ struct ContentView: View {
         .padding(24)
         .frame(minWidth: 520, minHeight: 280)
         .onAppear {
+            NSLog("ContentView が表示されました")
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
     }
@@ -177,9 +178,38 @@ struct DynamicNodeView: View {
     }
 }
 
+final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let app = NSApplication.shared
+        let applied = app.setActivationPolicy(.regular)
+        NSLog("ActivationPolicy(.regular) の適用結果: %@", applied ? "true" : "false")
+        NSLog("現在の ActivationPolicy: %d", app.activationPolicy().rawValue)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            app.activate(ignoringOtherApps: true)
+            NSLog("起動直後のウィンドウ数: %d", app.windows.count)
+            if app.windows.isEmpty {
+                NSLog("ウィンドウはまだ作成されていません")
+            } else {
+                for window in app.windows {
+                    window.collectionBehavior.insert(.moveToActiveSpace)
+                    window.center()
+                    window.makeKeyAndOrderFront(nil)
+                    window.orderFrontRegardless()
+                }
+            }
+        }
+    }
+}
+
 @main
 struct StargraceRendererApp: App {
+    @NSApplicationDelegateAdaptor(AppLifecycleDelegate.self) private var appDelegate
     @StateObject private var runtime = RendererRuntime()
+
+    init() {
+        _ = NSApplication.shared.setActivationPolicy(.regular)
+    }
 
     var body: some Scene {
         WindowGroup {
