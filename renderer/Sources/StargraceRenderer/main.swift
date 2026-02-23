@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import SwiftUI
 
 struct RenderDocument: Decodable {
@@ -125,6 +126,9 @@ struct ContentView: View {
         }
         .padding(24)
         .frame(minWidth: 520, minHeight: 280)
+        .onAppear {
+            NSApplication.shared.activate(ignoringOtherApps: true)
+        }
     }
 }
 
