@@ -1,4 +1,4 @@
-# Walk Through: 開発起動（`make dev`）
+# Walk Through: Phase 3 Counter 動作確認
 
 ## 前提
 
@@ -27,7 +27,7 @@ make dev
 * `Text`
 * `Button`
 
-## 補助確認
+4. `+1` `-1` `Reset` をクリックし、`Count` が更新されることを確認する。
 
 ## 補助確認
 

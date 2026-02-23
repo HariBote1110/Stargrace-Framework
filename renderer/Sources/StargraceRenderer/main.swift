@@ -23,15 +23,27 @@ struct ComponentNode: Decodable {
     let children: [ComponentNode]?
 }
 
+struct EventMessage: Encodable {
+    let type: String
+    let action: String
+
+    init(action: String) {
+        self.type = "event"
+        self.action = action
+    }
+}
+
 @MainActor
 final class RendererRuntime: ObservableObject {
     @Published var socketPath: String
+    @Published var eventSocketPath: String
     @Published var statusMessage: String = "初期化中..."
     @Published var fallbackMessage: String?
     @Published var document: RenderDocument?
     @Published var lastAction: String?
 
     private let server: UnixSocketServer
+    private let eventForwarder: EventForwarder
     private let bootstrapper = ControllerBootstrapper()
     private var hasStarted = false
     private let decoder = JSONDecoder()
@@ -39,8 +51,12 @@ final class RendererRuntime: ObservableObject {
     init() {
         let env = ProcessInfo.processInfo.environment
         let configuredSocketPath = env["STARGRACE_SOCKET_PATH"] ?? "/tmp/stargrace.sock"
+        let configuredEventSocketPath = env["STARGRACE_EVENT_SOCKET_PATH"] ?? "/tmp/stargrace-events.sock"
+
         socketPath = configuredSocketPath
+        eventSocketPath = configuredEventSocketPath
         server = UnixSocketServer(socketPath: configuredSocketPath)
+        eventForwarder = EventForwarder(socketPath: configuredEventSocketPath)
     }
 
     func start() {
@@ -61,7 +77,7 @@ final class RendererRuntime: ObservableObject {
             return
         }
 
-        bootstrapper.launchIfConfigured(socketPath: socketPath)
+        bootstrapper.launchIfConfigured(socketPath: socketPath, eventSocketPath: eventSocketPath)
     }
 
     func handleAction(_ action: String?) {
@@ -70,7 +86,14 @@ final class RendererRuntime: ObservableObject {
             return
         }
 
-        lastAction = "Button タップ: \(action)"
+        do {
+            try eventForwarder.sendAction(action)
+            lastAction = "Button タップ: \(action)"
+            statusMessage = "イベントを送信しました"
+        } catch {
+            lastAction = "イベント送信失敗: \(action)"
+            statusMessage = "イベント送信に失敗: \(error.localizedDescription)"
+        }
     }
 
     private func applyIncomingPayload(_ incomingMessage: String) {
@@ -97,8 +120,10 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Stargrace Renderer")
                 .font(.system(size: 24, weight: .bold))
-            Text("Socket: \(runtime.socketPath)")
-                .font(.system(size: 13, weight: .medium))
+            Text("Render Socket: \(runtime.socketPath)")
+                .font(.system(size: 12, weight: .regular))
+            Text("Event Socket: \(runtime.eventSocketPath)")
+                .font(.system(size: 12, weight: .regular))
             Text(runtime.statusMessage)
                 .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(.secondary)
@@ -127,7 +152,6 @@ struct ContentView: View {
         .padding(24)
         .frame(minWidth: 520, minHeight: 280)
         .onAppear {
-            NSLog("ContentView が表示されました")
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
     }
@@ -181,22 +205,15 @@ struct DynamicNodeView: View {
 final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let app = NSApplication.shared
-        let applied = app.setActivationPolicy(.regular)
-        NSLog("ActivationPolicy(.regular) の適用結果: %@", applied ? "true" : "false")
-        NSLog("現在の ActivationPolicy: %d", app.activationPolicy().rawValue)
+        _ = app.setActivationPolicy(.regular)
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             app.activate(ignoringOtherApps: true)
-            NSLog("起動直後のウィンドウ数: %d", app.windows.count)
-            if app.windows.isEmpty {
-                NSLog("ウィンドウはまだ作成されていません")
-            } else {
-                for window in app.windows {
-                    window.collectionBehavior.insert(.moveToActiveSpace)
-                    window.center()
-                    window.makeKeyAndOrderFront(nil)
-                    window.orderFrontRegardless()
-                }
+            for window in app.windows {
+                window.collectionBehavior.insert(.moveToActiveSpace)
+                window.center()
+                window.makeKeyAndOrderFront(nil)
+                window.orderFrontRegardless()
             }
         }
     }
@@ -225,19 +242,20 @@ struct StargraceRendererApp: App {
 final class ControllerBootstrapper {
     private var process: Process?
 
-    func launchIfConfigured(socketPath: String) {
+    func launchIfConfigured(socketPath: String, eventSocketPath: String) {
         let env = ProcessInfo.processInfo.environment
         guard let executablePath = env["STARGRACE_CONTROLLER_PATH"], !executablePath.isEmpty else {
             return
         }
 
-        let launchMessage = env["STARGRACE_BOOTSTRAP_MESSAGE"] ?? "Hello from Stargrace Controller"
-        let launchMode = env["STARGRACE_BOOTSTRAP_MODE"] ?? "render"
+        let launchMessage = env["STARGRACE_BOOTSTRAP_MESSAGE"] ?? "Stargrace Counter"
+        let launchMode = env["STARGRACE_BOOTSTRAP_MODE"] ?? "counter"
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executablePath)
         process.arguments = [
             "--socket", socketPath,
+            "--event-socket", eventSocketPath,
             "--message", launchMessage,
             "--mode", launchMode,
         ]
@@ -255,6 +273,16 @@ final class ControllerBootstrapper {
         }
     }
 
+    private func consumeLogs(from fileHandle: FileHandle) {
+        fileHandle.readabilityHandler = { handle in
+            let data = handle.availableData
+            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else {
+                return
+            }
+            NSLog("%@", text.trimmingCharacters(in: .newlines))
+        }
+    }
+
     func stop() {
         guard let process else {
             return
@@ -266,13 +294,102 @@ final class ControllerBootstrapper {
         self.process = nil
     }
 
-    private func consumeLogs(from fileHandle: FileHandle) {
-        fileHandle.readabilityHandler = { handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else {
-                return
+    deinit {
+        stop()
+    }
+}
+
+enum EventForwarderError: LocalizedError {
+    case socketCreationFailed(code: Int32)
+    case pathTooLong
+    case connectFailed(code: Int32)
+    case writeFailed(code: Int32)
+
+    var errorDescription: String? {
+        switch self {
+        case let .socketCreationFailed(code):
+            return "event socket 作成に失敗しました (errno=\(code))"
+        case .pathTooLong:
+            return "event socket パスが長すぎます"
+        case let .connectFailed(code):
+            return "event socket 接続に失敗しました (errno=\(code))"
+        case let .writeFailed(code):
+            return "event 送信に失敗しました (errno=\(code))"
+        }
+    }
+}
+
+final class EventForwarder {
+    private let socketPath: String
+    private let encoder = JSONEncoder()
+
+    init(socketPath: String) {
+        self.socketPath = socketPath
+    }
+
+    func sendAction(_ action: String) throws {
+        let event = EventMessage(action: action)
+        let encoded = try encoder.encode(event)
+
+        var payload = encoded
+        payload.append(0x0A)
+
+        try send(payload)
+    }
+
+    private func send(_ payload: Data) throws {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw EventForwarderError.socketCreationFailed(code: errno)
+        }
+        defer {
+            close(fd)
+        }
+
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+
+        let pathCString = socketPath.utf8CString
+        let pathMaxLength = MemoryLayout.size(ofValue: address.sun_path)
+        guard pathCString.count <= pathMaxLength else {
+            throw EventForwarderError.pathTooLong
+        }
+
+        socketPath.withCString { cString in
+            withUnsafeMutablePointer(to: &address.sun_path) { sunPathPointer in
+                let destination = UnsafeMutableRawPointer(sunPathPointer).assumingMemoryBound(to: CChar.self)
+                _ = strncpy(destination, cString, pathMaxLength - 1)
             }
-            NSLog("%@", text.trimmingCharacters(in: .newlines))
+        }
+
+        let connectResult = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPointer in
+                connect(fd, sockaddrPointer, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+
+        guard connectResult == 0 else {
+            throw EventForwarderError.connectFailed(code: errno)
+        }
+
+        let didWriteAll = payload.withUnsafeBytes { rawBuffer -> Bool in
+            guard let baseAddress = rawBuffer.baseAddress else {
+                return false
+            }
+
+            var offset = 0
+            while offset < payload.count {
+                let written = write(fd, baseAddress.advanced(by: offset), payload.count - offset)
+                if written <= 0 {
+                    return false
+                }
+                offset += written
+            }
+            return true
+        }
+
+        guard didWriteAll else {
+            throw EventForwarderError.writeFailed(code: errno)
         }
     }
 }

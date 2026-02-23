@@ -1,6 +1,6 @@
-# Schema: Phase 2 最小 SDUI
+# Schema: Phase 3 双方向 SDUI
 
-## メッセージ構造
+## Render メッセージ
 
 ```json
 {
@@ -14,9 +14,20 @@
 }
 ```
 
+## Event メッセージ
+
+```json
+{
+  "type": "event",
+  "action": "increment"
+}
+```
+
 ## フィールド定義
 
-* `type`: 現在は `render` 固定。
+### Render
+
+* `type`: `render` 固定。
 * `root`: ルートコンポーネント。`null` は無効扱い。
 
 ### ノード共通
@@ -26,9 +37,14 @@
 * `spacing`: `vstack` / `hstack` で利用
 * `children`: `vstack` / `hstack` の子ノード配列
 * `text`: `text` の内容、`button` のラベル
-* `action`: `button` の論理アクション名（Phase 2 ではローカル表示のみ）
+* `action`: `button` の論理アクション名
+
+### Event
+
+* `type`: `event` 固定。
+* `action`: `button` クリック時に送る論理アクション名。
 
 ## 方針メモ
 
-* Phase 2 は実装容易性を優先し JSON を採用する。
-* Phase 3 以降で MessagePack または Protocol Buffers への置換を検討する。
+* Phase 3 は実装容易性を優先し JSON を採用する。
+* Phase 4 以降で MessagePack または Protocol Buffers への置換を検討する。

@@ -4,6 +4,7 @@ type MessageType string
 
 const (
 	MessageTypeRender MessageType = "render"
+	MessageTypeEvent  MessageType = "event"
 )
 
 type ComponentType string
@@ -18,6 +19,11 @@ const (
 type Document struct {
 	Type MessageType `json:"type"`
 	Root *Node       `json:"root"`
+}
+
+type Event struct {
+	Type   MessageType `json:"type"`
+	Action string      `json:"action"`
 }
 
 type Node struct {

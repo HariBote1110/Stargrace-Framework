@@ -4,8 +4,9 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOCKET_PATH="${SOCKET_PATH:-/tmp/stargrace.sock}"
-MODE="${MODE:-render}"
-MESSAGE="${MESSAGE:-Hello Stargrace}"
+EVENT_SOCKET_PATH="${EVENT_SOCKET_PATH:-/tmp/stargrace-events.sock}"
+MODE="${MODE:-counter}"
+MESSAGE="${MESSAGE:-Stargrace Counter}"
 CONTROLLER_BIN="${CONTROLLER_BIN:-${ROOT_DIR}/bin/stargrace-controller}"
 SKIP_BUILD=0
 
@@ -14,11 +15,12 @@ usage() {
 Stargrace 開発起動スクリプト
 
 使い方:
-  ./scripts/dev.sh [--socket PATH] [--mode render|text] [--message TEXT] [--skip-build]
+  ./scripts/dev.sh [--socket PATH] [--event-socket PATH] [--mode counter|render|text] [--message TEXT] [--skip-build]
 
 オプション:
   --socket PATH     UDS のパスを指定します。
-  --mode MODE       Controller の送信モードを指定します (render|text)。
+  --event-socket PATH Event Hub 用 UDS のパスを指定します。
+  --mode MODE       Controller の送信モードを指定します (counter|render|text)。
   --message TEXT    初回レンダリングで送るメッセージ本文を指定します。
   --skip-build      Controller のビルドを省略します。
   -h, --help        このヘルプを表示します。
@@ -33,6 +35,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --mode)
       MODE="$2"
+      shift 2
+      ;;
+    --event-socket)
+      EVENT_SOCKET_PATH="$2"
       shift 2
       ;;
     --message)
@@ -63,9 +69,10 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
   )
 fi
 
-echo "[stargrace dev] socket=${SOCKET_PATH} mode=${MODE}"
+echo "[stargrace dev] socket=${SOCKET_PATH} event_socket=${EVENT_SOCKET_PATH} mode=${MODE}"
 
 STARGRACE_SOCKET_PATH="${SOCKET_PATH}" \
+STARGRACE_EVENT_SOCKET_PATH="${EVENT_SOCKET_PATH}" \
 STARGRACE_CONTROLLER_PATH="${CONTROLLER_BIN}" \
 STARGRACE_BOOTSTRAP_MODE="${MODE}" \
 STARGRACE_BOOTSTRAP_MESSAGE="${MESSAGE}" \

@@ -2,47 +2,172 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
 	"net"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/yuki/stargrace-framework/controller/stargrace/runtime"
+	"github.com/yuki/stargrace-framework/controller/stargrace/schema"
 	"github.com/yuki/stargrace-framework/controller/stargrace/ui"
 )
 
 const (
-	defaultSocketPath = "/tmp/stargrace.sock"
-	defaultMessage    = "Hello Stargrace"
-	defaultMode       = "render"
+	defaultSocketPath      = "/tmp/stargrace.sock"
+	defaultEventSocketPath = "/tmp/stargrace-events.sock"
+	defaultMessage         = "Stargrace Counter"
+	defaultMode            = "counter"
 )
 
 func main() {
 	socketPath := flag.String("socket", defaultSocketPath, "接続先の Unix Domain Socket パス")
-	message := flag.String("message", defaultMessage, "表示する本文")
-	mode := flag.String("mode", defaultMode, "送信モード: render または text")
+	eventSocketPath := flag.String("event-socket", defaultEventSocketPath, "イベント受信用 Unix Domain Socket パス")
+	message := flag.String("message", defaultMessage, "表示する本文またはタイトル")
+	mode := flag.String("mode", defaultMode, "送信モード: counter, render, text")
 	retries := flag.Int("retries", 40, "接続リトライ回数")
 	retryInterval := flag.Duration("retry-interval", 250*time.Millisecond, "接続リトライ間隔")
 	flag.Parse()
 
-	conn, err := dialWithRetry(*socketPath, *retries, *retryInterval)
+	if err := run(*mode, *socketPath, *eventSocketPath, *message, *retries, *retryInterval); err != nil {
+		log.Fatalf("実行に失敗しました: %v", err)
+	}
+}
+
+func run(mode, socketPath, eventSocketPath, message string, retries int, retryInterval time.Duration) error {
+	switch strings.ToLower(mode) {
+	case "text":
+		if err := sendPayloadWithRetry(socketPath, []byte(message), retries, retryInterval); err != nil {
+			return err
+		}
+		log.Printf("送信完了 mode=%s", mode)
+		return nil
+	case "render", "sdui":
+		payload, err := buildRenderPayload(message)
+		if err != nil {
+			return fmt.Errorf("render payload 構築に失敗: %w", err)
+		}
+		if err := sendPayloadWithRetry(socketPath, payload, retries, retryInterval); err != nil {
+			return err
+		}
+		log.Printf("送信完了 mode=%s size=%d", mode, len(payload))
+		return nil
+	case "counter", "interactive":
+		return runCounterMode(socketPath, eventSocketPath, message, retries, retryInterval)
+	default:
+		return fmt.Errorf("不明なモードです: %s", mode)
+	}
+}
+
+func runCounterMode(socketPath, eventSocketPath, title string, retries int, retryInterval time.Duration) error {
+	app := runtime.NewCounterApp(title)
+	if err := sendRenderDocument(socketPath, app.RenderDocument(), retries, retryInterval); err != nil {
+		return fmt.Errorf("初回レンダリング送信に失敗: %w", err)
+	}
+
+	log.Printf("counter mode 起動: event_socket=%s", eventSocketPath)
+	return serveEvents(eventSocketPath, func(action string) error {
+		if !app.ApplyAction(action) {
+			log.Printf("未対応アクションを受信しました: %s", action)
+			return nil
+		}
+
+		log.Printf("イベント受信: action=%s count=%d", action, app.Count())
+		if err := sendRenderDocument(socketPath, app.RenderDocument(), retries, retryInterval); err != nil {
+			return fmt.Errorf("再レンダリング送信に失敗: %w", err)
+		}
+		return nil
+	})
+}
+
+func sendRenderDocument(socketPath string, document schema.Document, retries int, retryInterval time.Duration) error {
+	payload, err := json.Marshal(document)
 	if err != nil {
-		log.Fatalf("ソケット接続に失敗しました: %v", err)
+		return fmt.Errorf("ドキュメント JSON 化に失敗: %w", err)
+	}
+
+	return sendPayloadWithRetry(socketPath, payload, retries, retryInterval)
+}
+
+func sendPayloadWithRetry(socketPath string, payload []byte, retries int, retryInterval time.Duration) error {
+	conn, err := dialWithRetry(socketPath, retries, retryInterval)
+	if err != nil {
+		return fmt.Errorf("ソケット接続に失敗しました: %w", err)
 	}
 	defer conn.Close()
 
-	payload, err := buildPayload(*mode, *message)
-	if err != nil {
-		log.Fatalf("送信データの構築に失敗しました: %v", err)
-	}
-
 	if _, err := io.WriteString(conn, string(payload)+"\n"); err != nil {
-		log.Fatalf("送信に失敗しました: %v", err)
+		return fmt.Errorf("送信に失敗しました: %w", err)
 	}
 
-	log.Printf("送信完了 mode=%s size=%d", *mode, len(payload))
+	return nil
+}
+
+func serveEvents(eventSocketPath string, handler func(action string) error) error {
+	if eventSocketPath == "" {
+		return errors.New("event socket path が空です")
+	}
+
+	if err := os.Remove(eventSocketPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("既存イベントソケット削除に失敗: %w", err)
+	}
+
+	listener, err := net.Listen("unix", eventSocketPath)
+	if err != nil {
+		return fmt.Errorf("イベントソケット待受に失敗: %w", err)
+	}
+	defer listener.Close()
+	defer func() {
+		_ = os.Remove(eventSocketPath)
+	}()
+
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			return fmt.Errorf("イベント接続受理に失敗: %w", err)
+		}
+
+		payload, err := io.ReadAll(conn)
+		_ = conn.Close()
+		if err != nil {
+			log.Printf("イベント受信に失敗しました: %v", err)
+			continue
+		}
+
+		raw := strings.TrimSpace(string(payload))
+		if raw == "" {
+			continue
+		}
+
+		action, err := parseAction(raw)
+		if err != nil {
+			log.Printf("イベント解析に失敗しました: %v", err)
+			continue
+		}
+
+		if err := handler(action); err != nil {
+			log.Printf("イベント処理に失敗しました: %v", err)
+		}
+	}
+}
+
+func parseAction(raw string) (string, error) {
+	var event schema.Event
+	if err := json.Unmarshal([]byte(raw), &event); err == nil {
+		if event.Type != "" && event.Type != schema.MessageTypeEvent {
+			return "", fmt.Errorf("不正なイベント type: %s", event.Type)
+		}
+		if event.Action == "" {
+			return "", errors.New("action が空です")
+		}
+		return event.Action, nil
+	}
+
+	return raw, nil
 }
 
 func dialWithRetry(socketPath string, retries int, retryInterval time.Duration) (net.Conn, error) {
@@ -68,21 +193,10 @@ func dialWithRetry(socketPath string, retries int, retryInterval time.Duration) 
 	return nil, fmt.Errorf("リトライ上限に達しました: %w", lastErr)
 }
 
-func buildPayload(mode, message string) ([]byte, error) {
-	switch strings.ToLower(mode) {
-	case "text":
-		return []byte(message), nil
-	case "render", "sdui":
-		return buildRenderPayload(message)
-	default:
-		return nil, fmt.Errorf("不明なモードです: %s", mode)
-	}
-}
-
 func buildRenderPayload(message string) ([]byte, error) {
 	document := ui.Document(
 		ui.VStack(
-			ui.Text("Stargrace Phase 2").ID("title"),
+			ui.Text("Stargrace Render Mode").ID("title"),
 			ui.Text(message).ID("body"),
 			ui.HStack(
 				ui.Button("Primary").Action("primary_tap"),

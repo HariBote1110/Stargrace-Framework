@@ -1,29 +1,31 @@
-# Implementation Plan: 開発起動フロー整備（`make dev`）
+# Implementation Plan: Phase 3 双方向インタラクション
 
 ## 1. スコープ
 
-* 対象: 1 コマンド起動導線、起動パラメータの統一、確認手順の簡略化。
-* 非対象: 自動リロード、差分レンダリング、イベント返送。
+* 対象: Button イベント返送、Go 状態更新、再レンダリング。
+* 非対象: 差分レンダリング、MessagePack 置換、永続化。
 
 ## 2. 実装方針
 
 ### Go Controller
 
-* 既存 `stargrace-controller` はそのまま利用し、起動パラメータを `scripts/dev.sh` から注入する。
+* `counter` モードを既定にし、初回レンダリング後に Event Hub を待受する。
+* Event Hub は `event socket` でイベント JSON (`type=event`) を受け取る。
+* 受信イベントに応じて Counter 状態を更新し、RenderDocument を再送する。
 
 ### Swift Renderer
 
-* 既存 `swift run` 導線を維持し、環境変数で Controller のモード・メッセージを受け取る。
+* `Button` タップ時に Event Forwarder で `event socket` へアクション送信する。
+* Go から届いた `render` メッセージを再描画し続ける。
 
 ### 実行補助
 
-* `scripts/dev.sh` を追加する。
-* `Makefile` に `dev` ターゲットを追加し、`make dev` を標準開発コマンドにする。
-* `run-renderer` は互換性のため `dev` に委譲する。
+* `make dev` で render/event の 2 ソケットを同時に配線する。
+* `MODE` の既定を `counter` とし、1 コマンドで双方向確認できるようにする。
 
 ## 3. 受け入れ検証
 
 * Go ビルド検証: `make build-controller`
 * Swift ビルド検証: `make build-renderer`
+* テスト検証: `go test ./...`
 * 開発起動検証: `make dev`
-* テキストフォールバック検証: `make dev-text`
