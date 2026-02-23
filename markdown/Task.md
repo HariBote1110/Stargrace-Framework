@@ -1,17 +1,17 @@
-# Task: Phase 2 SDUI 基礎実装
+# Task: 開発起動フロー整備（`make dev`）
 
 ## 背景
 
-`project.md` で定義したロードマップの Phase 2 に進み、SDUI の最小系として共通スキーマと基本コンポーネント描画を実装する。
+実装確認を `npm run dev` / `wails dev` のように 1 コマンドで行える状態にし、反復開発の起点を作る。
 
 ## 目的
 
-* Go 側でメソッドチェーン形式の DSL から UI ツリーを組み立てられること。
-* 共通スキーマ（JSON）として `render` メッセージを送信できること。
-* Swift 側 Renderer が `VStack`, `HStack`, `Button`, `Text` を動的描画できること。
+* `make dev` で Renderer と Controller の起動が完結すること。
+* モードやメッセージなどを引数/変数で切り替えられること。
+* 開発者が最小手順で動作確認できるドキュメントが整備されること。
 
 ## 完了条件
 
-* `controller/stargrace/schema` と `controller/stargrace/ui` が追加される。
-* `stargrace-controller` が DSL で構築した JSON ドキュメントを UDS 経由で送信できる。
-* `make run-renderer` で起動したウィンドウに、スタック + テキスト + ボタンが表示される構造になっている。
+* `scripts/dev.sh` が追加され、ビルドと起動を一括実行できる。
+* `Makefile` に `dev` ターゲットが追加される。
+* `markdown/Walk_Through.md` で `make dev` の確認手順が示される。

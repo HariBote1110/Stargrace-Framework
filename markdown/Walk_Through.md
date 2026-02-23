@@ -1,4 +1,4 @@
-# Walk Through: Phase 2 の動作確認
+# Walk Through: 開発起動（`make dev`）
 
 ## 前提
 
@@ -7,25 +7,20 @@
 
 ## 手順
 
-1. Go Controller をビルドする。
+1. 依存環境が利用可能かを確認する。
 
 ```bash
-make build-controller
+go version
+swift --version
 ```
 
-2. Swift Renderer をビルドする。
+2. 1 コマンドで開発起動する。
 
 ```bash
-make build-renderer
+make dev
 ```
 
-3. Renderer を起動し、同時に Controller から SDUI ドキュメントを送る。
-
-```bash
-make run-renderer
-```
-
-4. Renderer のウィンドウ内に、次の 4 種類が描画されることを確認する。
+3. Renderer のウィンドウ内に、次の 4 種類が描画されることを確認する。
 
 * `VStack`
 * `HStack`
@@ -34,11 +29,16 @@ make run-renderer
 
 ## 補助確認
 
-プレーンテキストのフォールバック確認:
+## 補助確認
+
+プレーンテキストのフォールバックを確認する場合:
 
 ```bash
-make build-controller
-./bin/stargrace-controller --socket /tmp/stargrace.sock --mode text --message "plain text fallback"
+make dev-text MESSAGE="plain text fallback"
 ```
 
-このコマンドは、指定ソケットで待受中の Renderer に非 JSON 文字列を送り、テキスト表示へフォールバックさせる。
+任意のメッセージで試す場合:
+
+```bash
+make dev MESSAGE="Counter ready"
+```

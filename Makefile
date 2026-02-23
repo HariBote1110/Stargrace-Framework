@@ -1,11 +1,12 @@
 ROOT_DIR := $(shell pwd)
 BIN_DIR := $(ROOT_DIR)/bin
 CONTROLLER_BIN := $(BIN_DIR)/stargrace-controller
+DEV_SCRIPT := $(ROOT_DIR)/scripts/dev.sh
 SOCKET_PATH ?= /tmp/stargrace.sock
 MODE ?= render
 MESSAGE ?= Hello Stargrace
 
-.PHONY: build-controller run-controller build-renderer run-renderer clean
+.PHONY: build-controller run-controller build-renderer run-renderer dev dev-text clean
 
 build-controller:
 	@mkdir -p "$(BIN_DIR)"
@@ -17,8 +18,13 @@ run-controller: build-controller
 build-renderer:
 	swift build --package-path ./renderer
 
-run-renderer: build-controller
-	STARGRACE_SOCKET_PATH="$(SOCKET_PATH)" STARGRACE_CONTROLLER_PATH="$(CONTROLLER_BIN)" swift run --package-path ./renderer StargraceRenderer
+dev:
+	"$(DEV_SCRIPT)" --socket "$(SOCKET_PATH)" --mode "$(MODE)" --message "$(MESSAGE)"
+
+dev-text:
+	"$(DEV_SCRIPT)" --socket "$(SOCKET_PATH)" --mode "text" --message "$(MESSAGE)"
+
+run-renderer: dev
 
 clean:
 	rm -rf "$(BIN_DIR)"

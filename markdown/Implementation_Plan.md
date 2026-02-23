@@ -1,31 +1,29 @@
-# Implementation Plan: Phase 2 SDUI 基礎実装
+# Implementation Plan: 開発起動フロー整備（`make dev`）
 
 ## 1. スコープ
 
-* 対象: 共通スキーマ定義、Go DSL、4 基本コンポーネントの描画。
-* 非対象: イベントの Go 返送、差分レンダリング、MessagePack 置換。
+* 対象: 1 コマンド起動導線、起動パラメータの統一、確認手順の簡略化。
+* 非対象: 自動リロード、差分レンダリング、イベント返送。
 
 ## 2. 実装方針
 
 ### Go Controller
 
-* `controller/stargrace/schema` に送受信 JSON スキーマを定義する。
-* `controller/stargrace/ui` にメソッドチェーン型 DSL を実装する。
-* `stargrace-controller` は `--mode render` を既定とし、DSL で組んだツリーを JSON 送信する。
+* 既存 `stargrace-controller` はそのまま利用し、起動パラメータを `scripts/dev.sh` から注入する。
 
 ### Swift Renderer
 
-* 受信ペイロードを `RenderDocument` としてデコードする。
-* `Component Mapper` で `VStack`, `HStack`, `Button`, `Text` を再帰描画する。
-* JSON デコードに失敗した場合は Phase 1 互換でテキスト表示にフォールバックする。
+* 既存 `swift run` 導線を維持し、環境変数で Controller のモード・メッセージを受け取る。
 
 ### 実行補助
 
-* 既存 `Makefile` の `run-renderer` で Controller 自動起動まで含めて確認する。
+* `scripts/dev.sh` を追加する。
+* `Makefile` に `dev` ターゲットを追加し、`make dev` を標準開発コマンドにする。
+* `run-renderer` は互換性のため `dev` に委譲する。
 
 ## 3. 受け入れ検証
 
 * Go ビルド検証: `make build-controller`
 * Swift ビルド検証: `make build-renderer`
-* 統合起動検証: `make run-renderer`
-* フォールバック検証: `make run-controller SOCKET_PATH=/tmp/stargrace.sock` と `--mode text` の組み合わせでプレーンテキスト表示を確認する。
+* 開発起動検証: `make dev`
+* テキストフォールバック検証: `make dev-text`
