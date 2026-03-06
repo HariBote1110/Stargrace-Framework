@@ -10,13 +10,14 @@
 Stargrace Framework は、Go で UI 構造とイベント処理を記述し、SwiftUI でネイティブ描画する macOS 向け SDUI フレームワークです。
 
 * Controller (Go): UI ドキュメント生成、イベント処理、状態管理
-* Renderer (SwiftUI): UDS 受信、動的 View 生成、ユーザー操作のイベント送信
+* Renderer (SwiftUI): 動的 View 生成、ユーザー操作のイベント送信
 * IPC: Unix Domain Socket (UDS) を利用
 * シリアライズ: Binary Property List (binary plist)
 
 ## 3. 動作要件
 
 * macOS 13.0 以上
+* iOS / iPadOS 16.0 以上（`embedded` モード）
 * Go 1.25.0 以上（`go.mod` 基準）
 * Swift 6 系（`renderer/Package.swift` 基準）
 
@@ -102,6 +103,8 @@ swift build --package-path ./renderer
   Controller 起動モード（default: `counter`）
 * `STARGRACE_BOOTSTRAP_MESSAGE`  
   Controller 起動時メッセージ（default: `Stargrace Counter`）
+* `STARGRACE_RUNTIME_MODE`  
+  `auto` / `socket` / `embedded`（default: `auto`、macOS は `socket`、iOS は `embedded`）
 
 ### 6.2 Controller 自動検出ルール
 
@@ -253,3 +256,4 @@ dist/
 * 差分レンダリングは未実装（イベントごとに全体再送）
 * notarization / Developer ID 署名は未対応
 * コンポーネントは基本セット（`vstack` `hstack` `list` `scrollview` `text` `textfield` `button`）のみ
+* iOS / iPadOS は埋め込み Controller 前提で、Renderer からの外部プロセス起動は対象外

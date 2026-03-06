@@ -5,6 +5,7 @@ let package = Package(
     name: "StargraceRenderer",
     platforms: [
         .macOS(.v13),
+        .iOS(.v16),
     ],
     products: [
         .executable(
@@ -17,7 +18,7 @@ let package = Package(
             name: "StargraceRenderer",
             linkerSettings: [
                 .linkedFramework("SwiftUI"),
-                .linkedFramework("AppKit"),
+                .linkedFramework("AppKit", .when(platforms: [.macOS])),
             ]
         ),
     ]

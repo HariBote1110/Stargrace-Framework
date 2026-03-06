@@ -4,6 +4,7 @@
 
 * SDUI モードでは、Controller -> Renderer、Renderer -> Controller ともに **Binary Property List (binary plist)** を使用する。
 * 1 接続につき 1 メッセージを送信し、送信後に接続をクローズする。
+* `embedded` モードではプロセス間通信を使わず、同一プロセス内で同じ論理構造を扱う。
 * 下記は **論理構造** を示す（ワイヤ上は JSON ではない）。
 
 ## Render メッセージ

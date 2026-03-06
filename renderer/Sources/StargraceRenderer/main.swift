@@ -1,13 +1,15 @@
 import Foundation
-import AppKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
-struct RenderDocument: Decodable {
+struct RenderDocument: Codable {
     let type: String
     let root: ComponentNode?
 }
 
-enum ComponentKind: String, Decodable {
+enum ComponentKind: String, Codable {
     case vstack
     case hstack
     case list
@@ -17,7 +19,7 @@ enum ComponentKind: String, Decodable {
     case button
 }
 
-struct ComponentNode: Decodable {
+struct ComponentNode: Codable {
     let kind: ComponentKind
     let id: String?
     let text: String?
@@ -68,18 +70,287 @@ enum AppearanceMode: String, CaseIterable {
     }
 }
 
+enum RuntimeTransportMode: String {
+    case auto
+    case socket
+    case embedded
+
+    static func resolve(environment: [String: String]) -> RuntimeTransportMode {
+        let rawValue = environment["STARGRACE_RUNTIME_MODE"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? "auto"
+        let configured = RuntimeTransportMode(rawValue: rawValue) ?? .auto
+        if configured != .auto {
+            return configured
+        }
+
+#if os(macOS)
+        return .socket
+#else
+        return .embedded
+#endif
+    }
+
+    var title: String {
+        switch self {
+        case .auto:
+            return "auto"
+        case .socket:
+            return "socket"
+        case .embedded:
+            return "embedded"
+        }
+    }
+}
+
+extension ComponentNode {
+    static func vstack(id: String? = nil, spacing: Double? = nil, children: [ComponentNode] = []) -> ComponentNode {
+        ComponentNode(
+            kind: .vstack,
+            id: id,
+            text: nil,
+            placeholder: nil,
+            value: nil,
+            action: nil,
+            spacing: spacing,
+            children: children
+        )
+    }
+
+    static func hstack(id: String? = nil, spacing: Double? = nil, children: [ComponentNode] = []) -> ComponentNode {
+        ComponentNode(
+            kind: .hstack,
+            id: id,
+            text: nil,
+            placeholder: nil,
+            value: nil,
+            action: nil,
+            spacing: spacing,
+            children: children
+        )
+    }
+
+    static func list(id: String? = nil, children: [ComponentNode] = []) -> ComponentNode {
+        ComponentNode(
+            kind: .list,
+            id: id,
+            text: nil,
+            placeholder: nil,
+            value: nil,
+            action: nil,
+            spacing: nil,
+            children: children
+        )
+    }
+
+    static func scrollView(id: String? = nil, children: [ComponentNode] = []) -> ComponentNode {
+        ComponentNode(
+            kind: .scrollview,
+            id: id,
+            text: nil,
+            placeholder: nil,
+            value: nil,
+            action: nil,
+            spacing: nil,
+            children: children
+        )
+    }
+
+    static func text(_ value: String, id: String? = nil) -> ComponentNode {
+        ComponentNode(
+            kind: .text,
+            id: id,
+            text: value,
+            placeholder: nil,
+            value: nil,
+            action: nil,
+            spacing: nil,
+            children: nil
+        )
+    }
+
+    static func textField(
+        id: String? = nil,
+        placeholder: String? = nil,
+        value: String? = nil,
+        action: String? = nil
+    ) -> ComponentNode {
+        ComponentNode(
+            kind: .textfield,
+            id: id,
+            text: nil,
+            placeholder: placeholder,
+            value: value,
+            action: action,
+            spacing: nil,
+            children: nil
+        )
+    }
+
+    static func button(_ label: String, action: String? = nil, id: String? = nil) -> ComponentNode {
+        ComponentNode(
+            kind: .button,
+            id: id,
+            text: label,
+            placeholder: nil,
+            value: nil,
+            action: action,
+            spacing: nil,
+            children: nil
+        )
+    }
+}
+
+final class EmbeddedCounterController {
+    private enum Action {
+        static let increment = "increment"
+        static let decrement = "decrement"
+        static let reset = "reset"
+        static let addNote = "add_note"
+    }
+
+    private let title: String
+    private let encoder: PropertyListEncoder
+    private var counter = 0
+    private var notes = ["Stargrace Framework", "Phase 4"]
+    private var eventLog: [String] = []
+    private var onPayload: ((Data) -> Void)?
+
+    init(title: String) {
+        self.title = title.isEmpty ? "Stargrace Counter" : title
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        self.encoder = encoder
+    }
+
+    func start(onPayload: @escaping (Data) -> Void) throws {
+        self.onPayload = onPayload
+        try emitRenderDocument()
+    }
+
+    func sendAction(_ action: String, value: String?) throws {
+        guard applyAction(action: action, value: value) else {
+            return
+        }
+        try emitRenderDocument()
+    }
+
+    private func applyAction(action: String, value: String?) -> Bool {
+        let trimmedAction = action.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch trimmedAction {
+        case Action.increment:
+            counter += 1
+            appendEventLog("+1 -> \(counter)")
+            return true
+        case Action.decrement:
+            counter -= 1
+            appendEventLog("-1 -> \(counter)")
+            return true
+        case Action.reset:
+            counter = 0
+            appendEventLog("reset -> 0")
+            return true
+        case Action.addNote:
+            let note = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !note.isEmpty else {
+                return false
+            }
+            notes.append(note)
+            appendEventLog("note: \(note)")
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func emitRenderDocument() throws {
+        guard let onPayload else {
+            return
+        }
+
+        let payload = try encoder.encode(buildDocument())
+        onPayload(payload)
+    }
+
+    private func buildDocument() -> RenderDocument {
+        RenderDocument(
+            type: "render",
+            root: .vstack(
+                id: "root",
+                spacing: 14,
+                children: [
+                    .text(title, id: "title"),
+                    .hstack(
+                        id: "counter_actions",
+                        spacing: 12,
+                        children: [
+                            .text("Count: \(counter)", id: "count"),
+                            .button("+1", action: Action.increment),
+                            .button("-1", action: Action.decrement),
+                            .button("Reset", action: Action.reset),
+                        ]
+                    ),
+                    .textField(
+                        id: "note_input",
+                        placeholder: "メモを入力して Enter",
+                        value: "",
+                        action: Action.addNote
+                    ),
+                    .text("Notes", id: "notes_title"),
+                    renderNotes(),
+                    .text("Event Log", id: "event_title"),
+                    renderEventLog(),
+                ]
+            )
+        )
+    }
+
+    private func renderNotes() -> ComponentNode {
+        let noteChildren = notes.isEmpty
+            ? [ComponentNode.text("まだメモはありません")]
+            : notes.map { ComponentNode.text($0) }
+        return .list(id: "notes_list", children: noteChildren)
+    }
+
+    private func renderEventLog() -> ComponentNode {
+        let entries = eventLog.isEmpty
+            ? [ComponentNode.text("イベント待機中")]
+            : eventLog.reversed().map { ComponentNode.text($0) }
+
+        return .scrollView(
+            id: "event_log",
+            children: [
+                .vstack(spacing: 6, children: entries),
+            ]
+        )
+    }
+
+    private func appendEventLog(_ entry: String) {
+        eventLog.append(entry)
+        let maxEventLogSize = 30
+        if eventLog.count > maxEventLogSize {
+            eventLog = Array(eventLog.suffix(maxEventLogSize))
+        }
+    }
+}
+
 @MainActor
 final class RendererRuntime: ObservableObject {
     @Published var socketPath: String
     @Published var eventSocketPath: String
+    @Published var transportModeName: String
     @Published var statusMessage: String = "初期化中..."
     @Published var fallbackMessage: String?
     @Published var document: RenderDocument?
     @Published var lastAction: String?
 
-    private let server: UnixSocketServer
-    private let eventForwarder: EventForwarder
-    private let bootstrapper = ControllerBootstrapper()
+    private let transportMode: RuntimeTransportMode
+    private let server: UnixSocketServer?
+    private let eventForwarder: EventForwarder?
+    private let embeddedController: EmbeddedCounterController?
+#if os(macOS)
+    private let bootstrapper: ControllerBootstrapper?
+#endif
     private var hasStarted = false
     private let decoder = PropertyListDecoder()
 
@@ -87,11 +358,30 @@ final class RendererRuntime: ObservableObject {
         let env = ProcessInfo.processInfo.environment
         let configuredSocketPath = env["STARGRACE_SOCKET_PATH"] ?? "/tmp/stargrace.sock"
         let configuredEventSocketPath = env["STARGRACE_EVENT_SOCKET_PATH"] ?? "/tmp/stargrace-events.sock"
+        let launchMessage = env["STARGRACE_BOOTSTRAP_MESSAGE"] ?? "Stargrace Counter"
+        let resolvedTransportMode = RuntimeTransportMode.resolve(environment: env)
 
         socketPath = configuredSocketPath
         eventSocketPath = configuredEventSocketPath
-        server = UnixSocketServer(socketPath: configuredSocketPath)
-        eventForwarder = EventForwarder(socketPath: configuredEventSocketPath)
+        transportMode = resolvedTransportMode
+        transportModeName = resolvedTransportMode.title
+
+        switch resolvedTransportMode {
+        case .socket:
+            server = UnixSocketServer(socketPath: configuredSocketPath)
+            eventForwarder = EventForwarder(socketPath: configuredEventSocketPath)
+            embeddedController = nil
+#if os(macOS)
+            bootstrapper = ControllerBootstrapper()
+#endif
+        case .embedded, .auto:
+            server = nil
+            eventForwarder = nil
+            embeddedController = EmbeddedCounterController(title: launchMessage)
+#if os(macOS)
+            bootstrapper = nil
+#endif
+        }
     }
 
     func start() {
@@ -100,19 +390,46 @@ final class RendererRuntime: ObservableObject {
         }
         hasStarted = true
 
-        do {
-            try server.start { [weak self] incomingPayload in
-                Task { @MainActor in
-                    self?.applyIncomingPayload(incomingPayload)
-                }
+        switch transportMode {
+        case .socket:
+            guard let server else {
+                statusMessage = "socket backend の初期化に失敗しました"
+                return
             }
-            statusMessage = "接続待機中: \(socketPath)"
-        } catch {
-            statusMessage = "ソケット起動に失敗: \(error.localizedDescription)"
-            return
-        }
 
-        bootstrapper.launchIfConfigured(socketPath: socketPath, eventSocketPath: eventSocketPath)
+            do {
+                try server.start { [weak self] incomingPayload in
+                    Task { @MainActor in
+                        self?.applyIncomingPayload(incomingPayload)
+                    }
+                }
+                statusMessage = "接続待機中(\(transportModeName)): \(socketPath)"
+            } catch {
+                statusMessage = "ソケット起動に失敗: \(error.localizedDescription)"
+                return
+            }
+
+#if os(macOS)
+            bootstrapper?.launchIfConfigured(socketPath: socketPath, eventSocketPath: eventSocketPath)
+#endif
+
+        case .embedded, .auto:
+            guard let embeddedController else {
+                statusMessage = "embedded backend の初期化に失敗しました"
+                return
+            }
+
+            do {
+                try embeddedController.start { [weak self] incomingPayload in
+                    Task { @MainActor in
+                        self?.applyIncomingPayload(incomingPayload)
+                    }
+                }
+                statusMessage = "埋め込み Controller を起動しました"
+            } catch {
+                statusMessage = "埋め込み Controller の起動に失敗: \(error.localizedDescription)"
+            }
+        }
     }
 
     func handleAction(_ action: String?, value: String? = nil) {
@@ -121,17 +438,45 @@ final class RendererRuntime: ObservableObject {
             return
         }
 
-        do {
-            try eventForwarder.sendAction(action, value: value)
-            if let value, !value.isEmpty {
-                lastAction = "イベント送信: \(action) [\(value)]"
-            } else {
-                lastAction = "イベント送信: \(action)"
+        switch transportMode {
+        case .socket:
+            guard let eventForwarder else {
+                lastAction = "イベント送信失敗: \(action)"
+                statusMessage = "socket backend の初期化に失敗しました"
+                return
             }
-            statusMessage = "イベントを送信しました"
-        } catch {
-            lastAction = "イベント送信失敗: \(action)"
-            statusMessage = "イベント送信に失敗: \(error.localizedDescription)"
+
+            do {
+                try eventForwarder.sendAction(action, value: value)
+                if let value, !value.isEmpty {
+                    lastAction = "イベント送信: \(action) [\(value)]"
+                } else {
+                    lastAction = "イベント送信: \(action)"
+                }
+                statusMessage = "イベントを送信しました"
+            } catch {
+                lastAction = "イベント送信失敗: \(action)"
+                statusMessage = "イベント送信に失敗: \(error.localizedDescription)"
+            }
+
+        case .embedded, .auto:
+            guard let embeddedController else {
+                lastAction = "イベント適用失敗: \(action)"
+                statusMessage = "embedded backend の初期化に失敗しました"
+                return
+            }
+
+            do {
+                try embeddedController.sendAction(action, value: value)
+                if let value, !value.isEmpty {
+                    lastAction = "イベント適用: \(action) [\(value)]"
+                } else {
+                    lastAction = "イベント適用: \(action)"
+                }
+                statusMessage = "埋め込み Controller を更新しました"
+            } catch {
+                statusMessage = "イベント適用に失敗: \(error.localizedDescription)"
+            }
         }
     }
 
@@ -163,6 +508,8 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Stargrace Renderer")
                 .font(.system(size: 24, weight: .bold))
+            Text("Transport: \(runtime.transportModeName)")
+                .font(.system(size: 12, weight: .regular))
             Text("Render Socket: \(runtime.socketPath)")
                 .font(.system(size: 12, weight: .regular))
             Text("Event Socket: \(runtime.eventSocketPath)")
@@ -193,7 +540,9 @@ struct ContentView: View {
         .padding(24)
         .frame(minWidth: 640, minHeight: 420)
         .onAppear {
+#if os(macOS)
             NSApplication.shared.activate(ignoringOtherApps: true)
+#endif
         }
     }
 }
@@ -286,6 +635,7 @@ struct TextFieldNodeView: View {
     }
 }
 
+#if os(macOS)
 final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let app = NSApplication.shared
@@ -302,10 +652,13 @@ final class AppLifecycleDelegate: NSObject, NSApplicationDelegate {
         }
     }
 }
+#endif
 
 @main
 struct StargraceRendererApp: App {
+#if os(macOS)
     @NSApplicationDelegateAdaptor(AppLifecycleDelegate.self) private var appDelegate
+#endif
     @StateObject private var runtime = RendererRuntime()
     @AppStorage("stargrace.appearance_mode") private var appearanceModeRawValue = AppearanceMode.system.rawValue
 
@@ -319,7 +672,9 @@ struct StargraceRendererApp: App {
     }
 
     init() {
+#if os(macOS)
         _ = NSApplication.shared.setActivationPolicy(.regular)
+#endif
     }
 
     var body: some Scene {
@@ -331,6 +686,7 @@ struct StargraceRendererApp: App {
                     runtime.start()
                 }
         }
+#if os(macOS)
         .commands {
             CommandMenu("Stargrace") {
                 Button("+1") {
@@ -357,9 +713,11 @@ struct StargraceRendererApp: App {
                 }
             }
         }
+#endif
     }
 }
 
+#if os(macOS)
 final class ControllerBootstrapper {
     private var process: Process?
 
@@ -438,6 +796,7 @@ final class ControllerBootstrapper {
         stop()
     }
 }
+#endif
 
 enum EventForwarderError: LocalizedError {
     case socketCreationFailed(code: Int32)
