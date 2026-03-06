@@ -1,5 +1,7 @@
 /bin/
 /dist/
+/dist-ios/
+/.build/
 /renderer/.build/
 /stargrace-controller
 *.dSYM/

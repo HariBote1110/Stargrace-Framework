@@ -1,17 +1,25 @@
 ROOT_DIR := $(shell pwd)
 BIN_DIR := $(ROOT_DIR)/bin
 DIST_DIR := $(ROOT_DIR)/dist
+IOS_DIST_DIR := $(ROOT_DIR)/dist-ios
 CONTROLLER_BIN := $(BIN_DIR)/stargrace-controller
 DEV_SCRIPT := $(ROOT_DIR)/scripts/dev.sh
 BUILD_APP_SCRIPT := $(ROOT_DIR)/scripts/build_app.sh
+BUILD_IPA_SCRIPT := $(ROOT_DIR)/scripts/build_ipa.sh
 SOCKET_PATH ?= /tmp/stargrace.sock
 EVENT_SOCKET_PATH ?= /tmp/stargrace-events.sock
 MODE ?= counter
 MESSAGE ?= Stargrace Counter
 APP_NAME ?= Stargrace.app
 BUNDLE_ID ?= com.yuki.stargrace
+IOS_APP_NAME ?= StargraceRenderer
+IOS_DISPLAY_NAME ?= Stargrace Renderer
+IOS_BUNDLE_ID ?= com.yuki.stargrace.ios
+IOS_VERSION ?= 0.1.0
+IOS_BUILD_NUMBER ?= 1
+IOS_MIN_VERSION ?= 16.0
 
-.PHONY: build-controller run-controller build-renderer run-renderer dev dev-text bundle-app run-app clean
+.PHONY: build-controller run-controller build-renderer run-renderer dev dev-text bundle-app run-app bundle-ipa clean
 
 build-controller:
 	@mkdir -p "$(BIN_DIR)"
@@ -37,8 +45,19 @@ bundle-app:
 run-app: bundle-app
 	open "$(DIST_DIR)/$(APP_NAME)"
 
+bundle-ipa:
+	"$(BUILD_IPA_SCRIPT)" \
+		--output-dir "$(IOS_DIST_DIR)" \
+		--app-name "$(IOS_APP_NAME)" \
+		--display-name "$(IOS_DISPLAY_NAME)" \
+		--bundle-id "$(IOS_BUNDLE_ID)" \
+		--version "$(IOS_VERSION)" \
+		--build-number "$(IOS_BUILD_NUMBER)" \
+		--min-ios "$(IOS_MIN_VERSION)"
+
 clean:
 	rm -rf "$(BIN_DIR)"
 	rm -rf "$(DIST_DIR)"
+	rm -rf "$(IOS_DIST_DIR)"
 	rm -f "$(SOCKET_PATH)"
 	rm -f "$(EVENT_SOCKET_PATH)"

@@ -55,6 +55,14 @@ go test ./...
 swift build --package-path ./renderer
 ```
 
+### 4.5 iOS / iPadOS 用 IPA 生成（未署名）
+
+```bash
+make bundle-ipa
+```
+
+AltStore で再署名してインストールする前提。
+
 ## 5. Controller CLI リファレンス
 
 実行バイナリ: `controller/cmd/stargrace-controller`
