@@ -4,12 +4,22 @@ import (
 	"testing"
 
 	"github.com/yuki/stargrace-framework/controller/stargrace/schema"
+	"howett.net/plist"
 )
 
-func TestParseEventWithEventJSON(t *testing.T) {
-	event, err := parseEvent(`{"type":"event","action":"increment","value":"x"}`)
+func TestParseEventWithEventPlist(t *testing.T) {
+	payload, err := plist.Marshal(schema.Event{
+		Type:   schema.MessageTypeEvent,
+		Action: "increment",
+		Value:  "x",
+	}, plist.BinaryFormat)
 	if err != nil {
-		t.Fatalf("parseEvent が失敗しました: %v", err)
+		t.Fatalf("plist payload 作成に失敗しました: %v", err)
+	}
+
+	event, err := parseEventPayload(payload)
+	if err != nil {
+		t.Fatalf("parseEventPayload が失敗しました: %v", err)
 	}
 
 	if event.Action != "increment" {
@@ -22,14 +32,22 @@ func TestParseEventWithEventJSON(t *testing.T) {
 }
 
 func TestParseEventRejectsInvalidType(t *testing.T) {
-	_, err := parseEvent(`{"type":"render","action":"increment"}`)
+	payload, err := plist.Marshal(schema.Event{
+		Type:   schema.MessageTypeRender,
+		Action: "increment",
+	}, plist.BinaryFormat)
+	if err != nil {
+		t.Fatalf("plist payload 作成に失敗しました: %v", err)
+	}
+
+	_, err = parseEventPayload(payload)
 	if err == nil {
 		t.Fatal("不正 type を拒否できていません")
 	}
 }
 
 func TestParseEventAllowsRawAction(t *testing.T) {
-	event, err := parseEvent("reset")
+	event, err := parseEventPayload([]byte("reset"))
 	if err != nil {
 		t.Fatalf("raw action の解析に失敗しました: %v", err)
 	}

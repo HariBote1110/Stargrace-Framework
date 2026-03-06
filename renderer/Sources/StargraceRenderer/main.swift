@@ -81,7 +81,7 @@ final class RendererRuntime: ObservableObject {
     private let eventForwarder: EventForwarder
     private let bootstrapper = ControllerBootstrapper()
     private var hasStarted = false
-    private let decoder = JSONDecoder()
+    private let decoder = PropertyListDecoder()
 
     init() {
         let env = ProcessInfo.processInfo.environment
@@ -101,9 +101,9 @@ final class RendererRuntime: ObservableObject {
         hasStarted = true
 
         do {
-            try server.start { [weak self] incomingMessage in
+            try server.start { [weak self] incomingPayload in
                 Task { @MainActor in
-                    self?.applyIncomingPayload(incomingMessage)
+                    self?.applyIncomingPayload(incomingPayload)
                 }
             }
             statusMessage = "接続待機中: \(socketPath)"
@@ -135,9 +135,8 @@ final class RendererRuntime: ObservableObject {
         }
     }
 
-    private func applyIncomingPayload(_ incomingMessage: String) {
-        let data = Data(incomingMessage.utf8)
-        if let decoded = try? decoder.decode(RenderDocument.self, from: data),
+    private func applyIncomingPayload(_ incomingPayload: Data) {
+        if let decoded = try? decoder.decode(RenderDocument.self, from: incomingPayload),
            decoded.type == "render",
            decoded.root != nil {
             document = decoded
@@ -146,9 +145,14 @@ final class RendererRuntime: ObservableObject {
             return
         }
 
-        fallbackMessage = incomingMessage
+        fallbackMessage = String(data: incomingPayload, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         document = nil
-        statusMessage = "プレーンテキストを受信しました"
+        if fallbackMessage?.isEmpty == false {
+            statusMessage = "プレーンテキストを受信しました"
+        } else {
+            statusMessage = "未対応フォーマットを受信しました"
+        }
     }
 }
 
@@ -457,19 +461,18 @@ enum EventForwarderError: LocalizedError {
 
 final class EventForwarder {
     private let socketPath: String
-    private let encoder = JSONEncoder()
+    private let encoder: PropertyListEncoder
 
     init(socketPath: String) {
         self.socketPath = socketPath
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        self.encoder = encoder
     }
 
     func sendAction(_ action: String, value: String? = nil) throws {
         let event = EventMessage(action: action, value: value)
-        let encoded = try encoder.encode(event)
-
-        var payload = encoded
-        payload.append(0x0A)
-
+        let payload = try encoder.encode(event)
         try send(payload)
     }
 
@@ -560,7 +563,7 @@ final class UnixSocketServer: @unchecked Sendable {
         self.socketPath = socketPath
     }
 
-    func start(onMessage: @escaping @Sendable (String) -> Void) throws {
+    func start(onMessage: @escaping @Sendable (Data) -> Void) throws {
         guard !isRunning else {
             return
         }
@@ -627,7 +630,7 @@ final class UnixSocketServer: @unchecked Sendable {
         stop()
     }
 
-    private func acceptLoop(onMessage: @escaping @Sendable (String) -> Void) {
+    private func acceptLoop(onMessage: @escaping @Sendable (Data) -> Void) {
         while isRunning {
             let clientFD = accept(serverFD, nil, nil)
             if clientFD < 0 {
@@ -655,9 +658,7 @@ final class UnixSocketServer: @unchecked Sendable {
                 continue
             }
 
-            let text = String(decoding: messageBytes, as: UTF8.self)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            onMessage(text)
+            onMessage(Data(messageBytes))
         }
     }
 }

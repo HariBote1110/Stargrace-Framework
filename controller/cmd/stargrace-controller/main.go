@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,10 +10,12 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yuki/stargrace-framework/controller/stargrace/runtime"
 	"github.com/yuki/stargrace-framework/controller/stargrace/schema"
 	"github.com/yuki/stargrace-framework/controller/stargrace/ui"
+	"howett.net/plist"
 )
 
 const (
@@ -85,9 +86,9 @@ func runCounterMode(socketPath, eventSocketPath, title string, retries int, retr
 }
 
 func sendRenderDocument(socketPath string, document schema.Document, retries int, retryInterval time.Duration) error {
-	payload, err := json.Marshal(document)
+	payload, err := plist.Marshal(document, plist.BinaryFormat)
 	if err != nil {
-		return fmt.Errorf("ドキュメント JSON 化に失敗: %w", err)
+		return fmt.Errorf("ドキュメント plist 化に失敗: %w", err)
 	}
 
 	return sendPayloadWithRetry(socketPath, payload, retries, retryInterval)
@@ -100,10 +101,22 @@ func sendPayloadWithRetry(socketPath string, payload []byte, retries int, retryI
 	}
 	defer conn.Close()
 
-	if _, err := io.WriteString(conn, string(payload)+"\n"); err != nil {
+	if err := writeAll(conn, payload); err != nil {
 		return fmt.Errorf("送信に失敗しました: %w", err)
 	}
 
+	return nil
+}
+
+func writeAll(writer io.Writer, payload []byte) error {
+	written := 0
+	for written < len(payload) {
+		n, err := writer.Write(payload[written:])
+		if err != nil {
+			return err
+		}
+		written += n
+	}
 	return nil
 }
 
@@ -138,12 +151,11 @@ func serveEvents(eventSocketPath string, handler func(event schema.Event) error)
 			continue
 		}
 
-		raw := strings.TrimSpace(string(payload))
-		if raw == "" {
+		if len(payload) == 0 {
 			continue
 		}
 
-		event, err := parseEvent(raw)
+		event, err := parseEventPayload(payload)
 		if err != nil {
 			log.Printf("イベント解析に失敗しました: %v", err)
 			continue
@@ -155,9 +167,9 @@ func serveEvents(eventSocketPath string, handler func(event schema.Event) error)
 	}
 }
 
-func parseEvent(raw string) (schema.Event, error) {
+func parseEventPayload(payload []byte) (schema.Event, error) {
 	var event schema.Event
-	if err := json.Unmarshal([]byte(raw), &event); err == nil {
+	if _, err := plist.Unmarshal(payload, &event); err == nil {
 		if event.Type != "" && event.Type != schema.MessageTypeEvent {
 			return schema.Event{}, fmt.Errorf("不正なイベント type: %s", event.Type)
 		}
@@ -169,7 +181,11 @@ func parseEvent(raw string) (schema.Event, error) {
 		return event, nil
 	}
 
-	action := strings.TrimSpace(raw)
+	if !utf8.Valid(payload) {
+		return schema.Event{}, errors.New("未対応のイベント形式です")
+	}
+
+	action := strings.TrimSpace(string(payload))
 	if action == "" {
 		return schema.Event{}, errors.New("action が空です")
 	}
@@ -215,5 +231,5 @@ func buildRenderPayload(message string) ([]byte, error) {
 		).ID("root").Spacing(16),
 	)
 
-	return json.Marshal(document)
+	return plist.Marshal(document, plist.BinaryFormat)
 }

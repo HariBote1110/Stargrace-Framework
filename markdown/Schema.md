@@ -1,8 +1,14 @@
 # Schema: Phase 4 双方向 SDUI
 
+## 伝送形式
+
+* SDUI モードでは、Controller -> Renderer、Renderer -> Controller ともに **Binary Property List (binary plist)** を使用する。
+* 1 接続につき 1 メッセージを送信し、送信後に接続をクローズする。
+* 下記は **論理構造** を示す（ワイヤ上は JSON ではない）。
+
 ## Render メッセージ
 
-```json
+```text
 {
   "type": "render",
   "root": {
@@ -16,7 +22,7 @@
 
 ## Event メッセージ
 
-```json
+```text
 {
   "type": "event",
   "action": "add_note",
@@ -50,5 +56,5 @@
 
 ## 方針メモ
 
-* Phase 4 は実装容易性を優先し JSON を採用する。
-* Phase 5 以降で MessagePack または Protocol Buffers への置換を検討する。
+* 低遅延化のため、テキスト JSON から binary plist へ移行済み。
+* 将来的には MessagePack または Protocol Buffers の導入余地を残す。

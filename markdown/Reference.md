@@ -12,7 +12,7 @@ Stargrace Framework は、Go で UI 構造とイベント処理を記述し、Sw
 * Controller (Go): UI ドキュメント生成、イベント処理、状態管理
 * Renderer (SwiftUI): UDS 受信、動的 View 生成、ユーザー操作のイベント送信
 * IPC: Unix Domain Socket (UDS) を利用
-* シリアライズ: JSON（Phase 4）
+* シリアライズ: Binary Property List (binary plist)
 
 ## 3. 動作要件
 
@@ -76,14 +76,14 @@ swift build --package-path ./renderer
 ### 5.2 モード別挙動
 
 * `text`: `--message` のプレーンテキストを送信
-* `render` / `sdui`: 固定レイアウトの Render JSON を送信
+* `render` / `sdui`: 固定レイアウトの Render ドキュメントを binary plist で送信
 * `counter` / `interactive`: Counter 状態を保持し、イベント受信ごとに再レンダリング
 
 ### 5.3 イベント受信仕様
 
 * Event Socket で 1 メッセージずつ受信
-* JSON 形式の `event` を優先解析
-* JSON 解析失敗時はプレーン文字列を `action` として扱う
+* binary plist の `event` を優先解析
+* plist 解析失敗時はプレーン文字列を `action` として扱う
 * `type` が存在する場合は `event` 以外を拒否
 
 ## 6. Renderer リファレンス
@@ -120,9 +120,11 @@ swift build --package-path ./renderer
 
 ## 7. SDUI スキーマ
 
+* ワイヤ形式は binary plist（以下は論理構造の例）
+
 ### 7.1 Render メッセージ
 
-```json
+```text
 {
   "type": "render",
   "root": {
@@ -136,7 +138,7 @@ swift build --package-path ./renderer
 
 ### 7.2 Event メッセージ
 
-```json
+```text
 {
   "type": "event",
   "action": "add_note",
@@ -247,7 +249,7 @@ dist/
 
 ## 11. 既知の制約（Phase 4）
 
-* シリアライズ方式は JSON 固定（MessagePack / Protocol Buffers 未導入）
+* シリアライズ方式は binary plist 固定（MessagePack / Protocol Buffers 未導入）
 * 差分レンダリングは未実装（イベントごとに全体再送）
 * notarization / Developer ID 署名は未対応
 * コンポーネントは基本セット（`vstack` `hstack` `list` `scrollview` `text` `textfield` `button`）のみ

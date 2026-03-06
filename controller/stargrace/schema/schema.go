@@ -20,23 +20,23 @@ const (
 )
 
 type Document struct {
-	Type MessageType `json:"type"`
-	Root *Node       `json:"root"`
+	Type MessageType `json:"type" plist:"type"`
+	Root *Node       `json:"root" plist:"root"`
 }
 
 type Event struct {
-	Type   MessageType `json:"type"`
-	Action string      `json:"action"`
-	Value  string      `json:"value,omitempty"`
+	Type   MessageType `json:"type" plist:"type"`
+	Action string      `json:"action" plist:"action"`
+	Value  string      `json:"value,omitempty" plist:"value,omitempty"`
 }
 
 type Node struct {
-	Kind        ComponentType `json:"kind"`
-	ID          string        `json:"id,omitempty"`
-	Text        string        `json:"text,omitempty"`
-	Placeholder string        `json:"placeholder,omitempty"`
-	Value       string        `json:"value,omitempty"`
-	Action      string        `json:"action,omitempty"`
-	Spacing     *float64      `json:"spacing,omitempty"`
-	Children    []*Node       `json:"children,omitempty"`
+	Kind        ComponentType `json:"kind" plist:"kind"`
+	ID          string        `json:"id,omitempty" plist:"id,omitempty"`
+	Text        string        `json:"text,omitempty" plist:"text,omitempty"`
+	Placeholder string        `json:"placeholder,omitempty" plist:"placeholder,omitempty"`
+	Value       string        `json:"value,omitempty" plist:"value,omitempty"`
+	Action      string        `json:"action,omitempty" plist:"action,omitempty"`
+	Spacing     *float64      `json:"spacing,omitempty" plist:"spacing,omitempty"`
+	Children    []*Node       `json:"children,omitempty" plist:"children,omitempty"`
 }
