@@ -1,38 +1,37 @@
-# Implementation Plan: typed Event payload と持続接続フレーミング導入
+# Implementation Plan: linechart 複数系列・しきい値対応
 
 ## 1. スコープ
 
-* 対象: Event payload 拡張、送受信のフレーミング化、持続接続化、後方互換処理。
-* 非対象: ノード差分更新、複数系列 linechart プロパティ拡張、新規ダッシュボード部品追加。
+* 対象: `linechart` スキーマ拡張、Go UI DSL 拡張、Controller linechart モード拡張、Renderer 描画拡張。
+* 非対象: ノード差分更新プロトコル、持続接続以外の通信方式変更、ダッシュボード新規コンポーネント追加。
 
 ## 2. 実装方針
 
-### Event 拡張
+### スキーマ拡張
 
-* `schema.Event` に `payload` を追加する。
-* `payload.string` と `value` の両対応で既存ロジックを壊さない。
-* Renderer 送信時は `value` と `payload.string` を併記して段階移行可能にする。
+* `schema.Node` に `min` `max` `unit` `series` `thresholds` を追加する。
+* 既存 `values` は残し、`series` が未指定のときは従来描画にフォールバックさせる。
 
-### Controller 側通信
+### Go UI DSL 拡張
 
-* `counter` / `linechart` は `persistentRenderSender` で接続を維持する。
-* 4 byte length-prefix + payload のフレーム送信方式を採用する。
-* 書き込み失敗時は接続を再確立して再送する。
+* `LineChartWithSeries()` と `ChartRange()` `ChartUnit()` `ChartSeries()` `ChartThresholds()` を追加する。
+* `ChartSeries()` で先頭系列を `values` へ複製し、古い Renderer でも最低限表示可能にする。
 
-### Event 受信互換
+### Controller linechart 拡張
 
-* Controller Event 受信側は framed / legacy を両方受理する。
-* Renderer Render 受信側も framed / legacy を両方受理する。
-* legacy は「最初のヘッダ不正時に接続全体を 1 ペイロード扱い」でフォールバックする。
+* `runtime.LineChartApp` を複数系列対応へ変更する。
+* 標準で `CPU` `Memory` の 2 系列を保持し、1 秒ごとに値を更新する。
+* デフォルトしきい値（High/Critical）を送信する。
 
-### Renderer 側 Event 送信
+### Renderer 描画拡張
 
-* `EventForwarder` に持続接続を持たせ、フレーム単位で連続送信する。
-* 送信失敗時は接続再確立して 1 回リトライする。
+* `linechart` ノードで `series` を優先描画し、未指定時のみ `values` を使用する。
+* 複数折れ線としきい値破線を描画し、凡例に最新値を表示する。
+* `min/max/unit` を軸ラベルと値フォーマットに反映する。
 
 ## 3. 受け入れ検証
 
-* ビルド検証: `swift build --package-path ./renderer`
 * テスト検証: `go test ./...`
-* 開発起動検証: `MODE=counter make dev` と `MODE=linechart make dev`
-* 互換検証: legacy 形式（単発送信）が受信側で引き続き処理されること。
+* ビルド検証: `swift build --package-path ./renderer`
+* 実機確認: `MODE=linechart make dev` で 2 系列としきい値線が 1 秒更新されること。
+* 互換確認: `values` のみを送る既存 payload でも描画されること。

@@ -1,21 +1,22 @@
-# Task: typed Event payload と持続接続フレーミング導入
+# Task: linechart 複数系列・しきい値対応
 
 ## 背景
 
-高頻度更新を前提にすると、`Event.value string` のみでは拡張性が低く、毎回 `Dial` する通信方式はオーバーヘッドが大きい。
-改善案の第 1 段として、イベント表現と通信基盤を先に強化する。
+通信基盤の持続接続化は完了したため、次はダッシュボード用途に向けて
+`linechart` ノードの表現力を拡張する。
+単一 `values` 配列だけでは、複数系列表示や運用しきい値表示を表現しづらい。
 
 ## 目的
 
-* `schema.Event` に型付き `payload` を追加し、既存 `value` と後方互換を維持する。
-* Controller -> Renderer を持続接続 + length-prefix フレーミングで送信できるようにする。
-* Renderer -> Controller の Event 送信も持続接続 + フレーミングへ移行する。
-* 旧方式（接続ごと単発送信）も受信側で継続受理できるようにする。
+* `schema.Node` の `linechart` に `min/max/unit/series/thresholds` を追加する。
+* 既存 `values` は維持し、後方互換を保ったまま段階移行できるようにする。
+* Controller `linechart` モードを CPU/Memory の 2 系列送信へ拡張する。
+* Renderer の折れ線グラフ描画を複数系列・しきい値線表示へ対応する。
 
 ## 完了条件
 
-* `schema.Event` に `payload` が追加され、`payload.string` を既存 `add_note` で利用できる。
-* `counter` / `linechart` モードが持続接続のフレーミング送信へ切り替わる。
-* Renderer `UnixSocketServer` がフレーム複数受信と legacy 生 payload の両方を処理できる。
-* Renderer `EventForwarder` が持続接続 + フレーミング送信で動作する。
-* `swift build --package-path ./renderer` と `go test ./...` が成功する。
+* Go UI DSL から複数系列・しきい値を設定できる。
+* `--mode linechart` が 1 秒ごとに 2 系列を更新し、`linechart` ノードへ送る。
+* Renderer で複数線としきい値線、`min/max/unit` ラベルが表示される。
+* 既存 `values` のみ送信でも折れ線グラフが表示される。
+* `go test ./...` と `swift build --package-path ./renderer` が成功する。

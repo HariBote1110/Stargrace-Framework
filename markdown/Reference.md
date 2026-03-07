@@ -87,7 +87,7 @@ AltStore で再署名してインストールする前提。
 * `text`: `--message` のプレーンテキストを送信
 * `render` / `sdui`: 固定レイアウトの Render ドキュメントを binary plist で送信
 * `counter` / `interactive`: Counter 状態を保持し、イベント受信ごとに再レンダリング
-* `linechart`: 1 秒ごとにランダム値を生成し、折れ線グラフ用ドキュメントを再送
+* `linechart`: 1 秒ごとに CPU/Memory の 2 系列値を更新し、しきい値付き折れ線グラフ用ドキュメントを再送
 
 ### 5.3 イベント受信仕様
 
@@ -214,10 +214,30 @@ AltStore で再署名してインストールする前提。
 * `text`: `text` 本文、`button` ラベル
 * `placeholder`: `textfield` プレースホルダー
 * `value`: `textfield` 初期値
-* `values`: `linechart` 用の数値配列（0..100 想定）
 * `action`: `button` や `textfield` Submit 時のアクション名
 * `spacing`: `vstack` / `hstack` の間隔
 * `children`: コンテナノードの子要素
+
+#### linechart 拡張
+
+* `values`: 後方互換用の単一系列値配列
+* `min`: Y 軸最小値
+* `max`: Y 軸最大値
+* `unit`: 値単位（例: `%` / `MB`）
+* `series`: 複数系列データ配列
+* `thresholds`: しきい値線データ配列
+
+#### linechart series
+
+* `name`: 系列名
+* `values`: 系列値配列
+* `colour`: 線色（色名または `#RRGGBB` / `#AARRGGBB`）
+
+#### linechart thresholds
+
+* `value`: しきい値
+* `label`: ラベル
+* `colour`: 線色（色名または `#RRGGBB` / `#AARRGGBB`）
 
 ## 8. Go UI DSL リファレンス
 
@@ -230,6 +250,7 @@ AltStore で再署名してインストールする前提。
 * `List(children ...*Element) *Element`
 * `ScrollView(children ...*Element) *Element`
 * `LineChart(values []float64) *Element`
+* `LineChartWithSeries(series []schema.LineChartSeries) *Element`
 * `Text(value string) *Element`
 * `TextField(value string) *Element`
 * `Button(label string) *Element`
@@ -242,6 +263,12 @@ AltStore で再署名してインストールする前提。
 * `(*Element).Placeholder(value string) *Element`
 * `(*Element).Value(value string) *Element`
 * `(*Element).Spacing(value float64) *Element`
+* `(*Element).ChartMin(value float64) *Element`
+* `(*Element).ChartMax(value float64) *Element`
+* `(*Element).ChartRange(min, max float64) *Element`
+* `(*Element).ChartUnit(value string) *Element`
+* `(*Element).ChartSeries(series []schema.LineChartSeries) *Element`
+* `(*Element).ChartThresholds(thresholds []schema.LineChartThreshold) *Element`
 * `(*Element).Child(children ...*Element) *Element`
 
 `Child()` は `nil` 要素を無視して追加します。
@@ -279,9 +306,10 @@ doc := ui.Document(root)
 
 `--mode linechart` が提供する挙動:
 
-* 1 秒ごとに 0..100 のランダム値を生成
-* 最新 60 点を `linechart` ノードへ送信
-* `title` `linechart` `最新値テキスト` を含むドキュメントを再送
+* 1 秒ごとに CPU/Memory の 2 系列値を更新
+* 最新 60 点を各系列で保持して `linechart` ノードへ送信
+* `min/max/unit/series/thresholds` を含むドキュメントを再送
+* 既存互換として先頭系列値を `values` にも併記
 
 ## 11. `.app` バンドル構成
 

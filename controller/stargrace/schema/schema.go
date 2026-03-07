@@ -41,14 +41,31 @@ type EventPayload struct {
 	Object  map[string]string `json:"object,omitempty" plist:"object,omitempty"`
 }
 
+type LineChartSeries struct {
+	Name   string    `json:"name,omitempty" plist:"name,omitempty"`
+	Values []float64 `json:"values,omitempty" plist:"values,omitempty"`
+	Colour string    `json:"colour,omitempty" plist:"colour,omitempty"`
+}
+
+type LineChartThreshold struct {
+	Value  float64 `json:"value" plist:"value"`
+	Label  string  `json:"label,omitempty" plist:"label,omitempty"`
+	Colour string  `json:"colour,omitempty" plist:"colour,omitempty"`
+}
+
 type Node struct {
-	Kind        ComponentType `json:"kind" plist:"kind"`
-	ID          string        `json:"id,omitempty" plist:"id,omitempty"`
-	Text        string        `json:"text,omitempty" plist:"text,omitempty"`
-	Placeholder string        `json:"placeholder,omitempty" plist:"placeholder,omitempty"`
-	Value       string        `json:"value,omitempty" plist:"value,omitempty"`
-	Values      []float64     `json:"values,omitempty" plist:"values,omitempty"`
-	Action      string        `json:"action,omitempty" plist:"action,omitempty"`
-	Spacing     *float64      `json:"spacing,omitempty" plist:"spacing,omitempty"`
-	Children    []*Node       `json:"children,omitempty" plist:"children,omitempty"`
+	Kind        ComponentType        `json:"kind" plist:"kind"`
+	ID          string               `json:"id,omitempty" plist:"id,omitempty"`
+	Text        string               `json:"text,omitempty" plist:"text,omitempty"`
+	Placeholder string               `json:"placeholder,omitempty" plist:"placeholder,omitempty"`
+	Value       string               `json:"value,omitempty" plist:"value,omitempty"`
+	Values      []float64            `json:"values,omitempty" plist:"values,omitempty"`
+	Min         *float64             `json:"min,omitempty" plist:"min,omitempty"`
+	Max         *float64             `json:"max,omitempty" plist:"max,omitempty"`
+	Unit        string               `json:"unit,omitempty" plist:"unit,omitempty"`
+	Series      []LineChartSeries    `json:"series,omitempty" plist:"series,omitempty"`
+	Thresholds  []LineChartThreshold `json:"thresholds,omitempty" plist:"thresholds,omitempty"`
+	Action      string               `json:"action,omitempty" plist:"action,omitempty"`
+	Spacing     *float64             `json:"spacing,omitempty" plist:"spacing,omitempty"`
+	Children    []*Node              `json:"children,omitempty" plist:"children,omitempty"`
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"math/rand"
 	"net"
 	"testing"
 
@@ -155,5 +156,16 @@ func TestConsumeConnectionPayloadsLegacy(t *testing.T) {
 
 	if !bytes.Equal(received[0], []byte("increment")) {
 		t.Fatalf("受信内容が不正です: %q", string(received[0]))
+	}
+}
+
+func TestNextMetricValueKeepsRange(t *testing.T) {
+	random := rand.New(rand.NewSource(42))
+	current := 50.0
+	for i := 0; i < 200; i++ {
+		current = nextMetricValue(random, current, 0, 100, 15)
+		if current < 0 || current > 100 {
+			t.Fatalf("範囲外の値を返しました: %f", current)
+		}
 	}
 }

@@ -46,11 +46,31 @@
 * `id`: 任意の識別子
 * `spacing`: `vstack` / `hstack` で利用
 * `children`: `vstack` / `hstack` の子ノード配列
-* `values`: `linechart` のプロット値配列（0..100 想定）
 * `text`: `text` の内容、`button` のラベル
 * `placeholder`: `textfield` のプレースホルダー
 * `value`: `textfield` の初期値
 * `action`: `button` の論理アクション名
+
+### linechart 拡張フィールド
+
+* `values`: 後方互換用の単一系列値配列
+* `min`: Y 軸最小値（任意）
+* `max`: Y 軸最大値（任意）
+* `unit`: 値表示の単位（例: `%`、`MB`）
+* `series`: 複数系列データ配列
+* `thresholds`: しきい値線データ配列
+
+### linechart series
+
+* `name`: 系列名
+* `values`: 系列の値配列
+* `colour`: 線色名または `#RRGGBB` / `#AARRGGBB`
+
+### linechart thresholds
+
+* `value`: しきい値
+* `label`: しきい値ラベル
+* `colour`: 線色名または `#RRGGBB` / `#AARRGGBB`
 
 ### Event
 

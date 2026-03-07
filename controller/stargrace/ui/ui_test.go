@@ -94,3 +94,53 @@ func TestLineChartCarriesValues(t *testing.T) {
 		t.Fatalf("unexpected last value: %v", chart.node.Values[3])
 	}
 }
+
+func TestLineChartWithSeriesCarriesExtendedFields(t *testing.T) {
+	chart := LineChartWithSeries([]schema.LineChartSeries{
+		{Name: "CPU", Values: []float64{40, 60}, Colour: "green"},
+		{Name: "Memory", Values: []float64{55, 58}, Colour: "blue"},
+	}).ChartRange(0, 100).ChartUnit("%").ChartThresholds([]schema.LineChartThreshold{
+		{Value: 80, Label: "High", Colour: "orange"},
+	})
+
+	if chart == nil || chart.node == nil {
+		t.Fatal("chart should not be nil")
+	}
+
+	if chart.node.Min == nil || *chart.node.Min != 0 {
+		t.Fatalf("unexpected min: %+v", chart.node.Min)
+	}
+
+	if chart.node.Max == nil || *chart.node.Max != 100 {
+		t.Fatalf("unexpected max: %+v", chart.node.Max)
+	}
+
+	if chart.node.Unit != "%" {
+		t.Fatalf("unexpected unit: %s", chart.node.Unit)
+	}
+
+	if len(chart.node.Series) != 2 {
+		t.Fatalf("unexpected series length: %d", len(chart.node.Series))
+	}
+
+	if len(chart.node.Thresholds) != 1 {
+		t.Fatalf("unexpected thresholds length: %d", len(chart.node.Thresholds))
+	}
+
+	if len(chart.node.Values) != 2 || chart.node.Values[1] != 60 {
+		t.Fatalf("unexpected fallback values: %+v", chart.node.Values)
+	}
+}
+
+func TestChartSeriesCopiesValues(t *testing.T) {
+	series := []schema.LineChartSeries{
+		{Name: "CPU", Values: []float64{10, 20}, Colour: "green"},
+	}
+
+	chart := LineChartWithSeries(series)
+	series[0].Values[0] = 99
+
+	if chart.node.Series[0].Values[0] != 10 {
+		t.Fatalf("series should be copied: %+v", chart.node.Series[0].Values)
+	}
+}

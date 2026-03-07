@@ -27,9 +27,58 @@ struct ComponentNode: Codable, Sendable {
     let placeholder: String?
     let value: String?
     let values: [Double]?
+    let min: Double?
+    let max: Double?
+    let unit: String?
+    let series: [LineChartSeries]?
+    let thresholds: [LineChartThreshold]?
     let action: String?
     let spacing: Double?
     let children: [ComponentNode]?
+
+    init(
+        kind: ComponentKind,
+        id: String? = nil,
+        text: String? = nil,
+        placeholder: String? = nil,
+        value: String? = nil,
+        values: [Double]? = nil,
+        min: Double? = nil,
+        max: Double? = nil,
+        unit: String? = nil,
+        series: [LineChartSeries]? = nil,
+        thresholds: [LineChartThreshold]? = nil,
+        action: String? = nil,
+        spacing: Double? = nil,
+        children: [ComponentNode]? = nil
+    ) {
+        self.kind = kind
+        self.id = id
+        self.text = text
+        self.placeholder = placeholder
+        self.value = value
+        self.values = values
+        self.min = min
+        self.max = max
+        self.unit = unit
+        self.series = series
+        self.thresholds = thresholds
+        self.action = action
+        self.spacing = spacing
+        self.children = children
+    }
+}
+
+struct LineChartSeries: Codable, Sendable {
+    let name: String?
+    let values: [Double]
+    let colour: String?
+}
+
+struct LineChartThreshold: Codable, Sendable {
+    let value: Double
+    let label: String?
+    let colour: String?
 }
 
 struct EventPayload: Encodable, Sendable {
@@ -190,6 +239,11 @@ extension ComponentNode {
             placeholder: nil,
             value: nil,
             values: values,
+            min: nil,
+            max: nil,
+            unit: nil,
+            series: nil,
+            thresholds: nil,
             action: nil,
             spacing: nil,
             children: nil
@@ -778,7 +832,7 @@ struct DynamicNodeView: View {
             )
         case .linechart:
             return AnyView(
-                LineChartNodeView(values: node.values ?? [])
+                LineChartNodeView(node: node)
             )
         case .text:
             return AnyView(
@@ -848,7 +902,21 @@ struct DynamicNodeView: View {
 }
 
 struct LineChartNodeView: View {
-    let values: [Double]
+    private struct ResolvedSeries: Identifiable {
+        let id: Int
+        let name: String
+        let values: [Double]
+        let colour: Color
+    }
+
+    private struct ResolvedThreshold: Identifiable {
+        let id: Int
+        let value: Double
+        let label: String
+        let colour: Color
+    }
+
+    let node: ComponentNode
 #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
@@ -863,53 +931,147 @@ struct LineChartNodeView: View {
                     gridPath(in: proxy.size)
                         .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
 
-                    if values.count > 1 {
-                        areaPath(in: proxy.size)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.green.opacity(0.32), Color.green.opacity(0.03)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                            )
-
-                        linePath(in: proxy.size)
+                    ForEach(thresholds) { threshold in
+                        thresholdPath(for: threshold.value, in: proxy.size)
                             .stroke(
-                                Color.green,
-                                style: StrokeStyle(
-                                    lineWidth: 2.0,
-                                    lineCap: .round,
-                                    lineJoin: .round
-                                )
+                                threshold.colour.opacity(0.55),
+                                style: StrokeStyle(lineWidth: 1, dash: [4, 4])
                             )
-                    } else if let onlyValue = values.first {
-                        Circle()
-                            .fill(Color.green)
-                            .frame(width: 8, height: 8)
-                            .position(point(at: 0, value: onlyValue, in: proxy.size))
-                    } else {
+                    }
+
+                    if series.isEmpty {
                         Text("データ待機中")
                             .font(.system(size: 12, weight: .regular))
                             .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(series) { item in
+                            if item.values.count > 1 {
+                                linePath(values: item.values, in: proxy.size)
+                                    .stroke(
+                                        item.colour,
+                                        style: StrokeStyle(
+                                            lineWidth: 2.0,
+                                            lineCap: .round,
+                                            lineJoin: .round
+                                        )
+                                    )
+                            } else if let onlyValue = item.values.first {
+                                Circle()
+                                    .fill(item.colour)
+                                    .frame(width: 8, height: 8)
+                                    .position(point(at: 0, value: onlyValue, count: 1, in: proxy.size))
+                            }
+
+                            if let lastValue = item.values.last {
+                                Circle()
+                                    .fill(item.colour)
+                                    .frame(width: 6, height: 6)
+                                    .position(
+                                        point(
+                                            at: max(item.values.count - 1, 0),
+                                            value: lastValue,
+                                            count: item.values.count,
+                                            in: proxy.size
+                                        )
+                                    )
+                            }
+                        }
                     }
                 }
             }
             .frame(height: chartHeight)
 
             HStack {
-                Text("0")
+                Text(formattedValue(range.min))
                 Spacer()
-                Text(values.isEmpty ? "--" : String(format: "%.0f", latestValue))
+                Text(latestSummary)
                 Spacer()
-                Text("100")
+                Text(formattedValue(range.max))
             }
             .font(.system(size: 11, weight: .regular))
             .foregroundStyle(.secondary)
+
+            if !thresholds.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(thresholds) { threshold in
+                        Text("▲\(threshold.label): \(formattedValue(threshold.value))")
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(threshold.colour)
+                    }
+                }
+            }
         }
     }
 
-    private var latestValue: Double {
-        values.last ?? 0
+    private var series: [ResolvedSeries] {
+        if let configuredSeries = node.series, !configuredSeries.isEmpty {
+            return configuredSeries.enumerated().compactMap { index, item in
+                guard !item.values.isEmpty else {
+                    return nil
+                }
+                let name = (item.name?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                    ? item.name!
+                    : "Series \(index + 1)"
+                return ResolvedSeries(
+                    id: index,
+                    name: name,
+                    values: item.values,
+                    colour: resolvedColour(item.colour, fallbackIndex: index)
+                )
+            }
+        }
+
+        if let values = node.values, !values.isEmpty {
+            return [
+                ResolvedSeries(
+                    id: 0,
+                    name: "Value",
+                    values: values,
+                    colour: resolvedColour(nil, fallbackIndex: 0)
+                ),
+            ]
+        }
+        return []
+    }
+
+    private var thresholds: [ResolvedThreshold] {
+        guard let configuredThresholds = node.thresholds else {
+            return []
+        }
+
+        return configuredThresholds.enumerated().map { index, item in
+            let label = item.label?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return ResolvedThreshold(
+                id: index,
+                value: item.value,
+                label: (label?.isEmpty == false) ? label! : "Threshold \(index + 1)",
+                colour: resolvedColour(item.colour, fallbackIndex: index + 4)
+            )
+        }
+    }
+
+    private var range: (min: Double, max: Double) {
+        let min = node.min ?? 0
+        let max = node.max ?? 100
+        if max > min {
+            return (min, max)
+        }
+        return (0, 100)
+    }
+
+    private var latestSummary: String {
+        let parts = series.compactMap { item -> String? in
+            guard let latest = item.values.last else {
+                return nil
+            }
+            return "\(item.name) \(formattedValue(latest))"
+        }
+
+        if parts.isEmpty {
+            return "--"
+        }
+
+        return parts.joined(separator: " / ")
     }
 
     private var chartHeight: CGFloat {
@@ -924,31 +1086,32 @@ struct LineChartNodeView: View {
 #endif
     }
 
-    private func point(at index: Int, value: Double, in size: CGSize) -> CGPoint {
+    private func point(at index: Int, value: Double, count: Int, in size: CGSize) -> CGPoint {
         let safeWidth = max(size.width, 1)
         let safeHeight = max(size.height, 1)
-        let clampedValue = min(max(value, 0), 100)
-        let normalisedValue = clampedValue / 100
+        let clampedValue = min(max(value, range.min), range.max)
+        let denominatorValue = max(range.max - range.min, 0.0001)
+        let normalisedValue = (clampedValue - range.min) / denominatorValue
 
-        if values.count <= 1 {
+        if count <= 1 {
             let y = (1 - CGFloat(normalisedValue)) * safeHeight
             return CGPoint(x: safeWidth / 2, y: y)
         }
 
-        let denominator = max(values.count - 1, 1)
+        let denominator = max(count - 1, 1)
         let x = CGFloat(index) / CGFloat(denominator) * safeWidth
         let y = (1 - CGFloat(normalisedValue)) * safeHeight
         return CGPoint(x: x, y: y)
     }
 
-    private func linePath(in size: CGSize) -> Path {
+    private func linePath(values: [Double], in size: CGSize) -> Path {
         var path = Path()
         guard values.count > 1 else {
             return path
         }
 
         for (index, value) in values.enumerated() {
-            let point = point(at: index, value: value, in: size)
+            let point = point(at: index, value: value, count: values.count, in: size)
             if index == 0 {
                 path.move(to: point)
             } else {
@@ -958,15 +1121,11 @@ struct LineChartNodeView: View {
         return path
     }
 
-    private func areaPath(in size: CGSize) -> Path {
-        var path = linePath(in: size)
-        guard let lastIndex = values.indices.last else {
-            return path
-        }
-
-        path.addLine(to: CGPoint(x: point(at: lastIndex, value: values[lastIndex], in: size).x, y: size.height))
-        path.addLine(to: CGPoint(x: 0, y: size.height))
-        path.closeSubpath()
+    private func thresholdPath(for value: Double, in size: CGSize) -> Path {
+        var path = Path()
+        let y = point(at: 0, value: value, count: 1, in: size).y
+        path.move(to: CGPoint(x: 0, y: y))
+        path.addLine(to: CGPoint(x: size.width, y: y))
         return path
     }
 
@@ -988,6 +1147,99 @@ struct LineChartNodeView: View {
         }
 
         return path
+    }
+
+    private func formattedValue(_ value: Double) -> String {
+        let suffix = node.unit ?? ""
+        let rounded = value.rounded()
+        if abs(rounded - value) < 0.05 {
+            return "\(Int(rounded))\(suffix)"
+        }
+        return String(format: "%.1f%@", value, suffix)
+    }
+
+    private func resolvedColour(_ rawValue: String?, fallbackIndex: Int) -> Color {
+        let palette: [Color] = [.green, .blue, .orange, .pink, .cyan, .teal, .indigo, .red, .mint]
+        let normalised = rawValue?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+
+        switch normalised {
+        case "red":
+            return .red
+        case "orange":
+            return .orange
+        case "yellow":
+            return .yellow
+        case "green":
+            return .green
+        case "mint":
+            return .mint
+        case "teal":
+            return .teal
+        case "cyan":
+            return .cyan
+        case "blue":
+            return .blue
+        case "indigo":
+            return .indigo
+        case "pink":
+            return .pink
+        case "brown":
+            return .brown
+        case "gray", "grey":
+            return .gray
+        case "secondary":
+            return .secondary
+        case "primary":
+            return .primary
+        default:
+            if let hexColour = parseHexColour(normalised) {
+                return hexColour
+            }
+            return palette[fallbackIndex % palette.count]
+        }
+    }
+
+    private func parseHexColour(_ rawValue: String) -> Color? {
+        guard !rawValue.isEmpty else {
+            return nil
+        }
+
+        var hex = rawValue
+        if hex.hasPrefix("#") {
+            hex.removeFirst()
+        }
+
+        guard hex.count == 6 || hex.count == 8,
+              let packed = UInt64(hex, radix: 16) else {
+            return nil
+        }
+
+        let red: UInt64
+        let green: UInt64
+        let blue: UInt64
+        let alpha: UInt64
+
+        if hex.count == 8 {
+            alpha = (packed >> 24) & 0xFF
+            red = (packed >> 16) & 0xFF
+            green = (packed >> 8) & 0xFF
+            blue = packed & 0xFF
+        } else {
+            alpha = 0xFF
+            red = (packed >> 16) & 0xFF
+            green = (packed >> 8) & 0xFF
+            blue = packed & 0xFF
+        }
+
+        return Color(
+            .sRGB,
+            red: Double(red) / 255,
+            green: Double(green) / 255,
+            blue: Double(blue) / 255,
+            opacity: Double(alpha) / 255
+        )
     }
 }
 

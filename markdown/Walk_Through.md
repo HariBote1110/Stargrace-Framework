@@ -58,9 +58,10 @@ make bundle-ipa
 MODE=linechart MESSAGE="Task Manager Style Graph" make dev
 ```
 
-2. 画面の折れ線グラフが 1 秒ごとに更新されることを確認する。
-3. `最新値` 表示が同じ周期で変化することを確認する。
-4. 反映レート上限を確認したい場合は `STARGRACE_RENDER_MAX_FPS=20` を併用する。
+2. `CPU` と `Memory` の 2 系列が 1 秒ごとに更新されることを確認する。
+3. しきい値線（`High` / `Critical`）が描画されることを確認する。
+4. `最新値` 表示に 2 系列の値が並んで更新されることを確認する。
+5. 反映レート上限を確認したい場合は `STARGRACE_RENDER_MAX_FPS=20` を併用する。
 
 ## 通信基盤更新の確認
 

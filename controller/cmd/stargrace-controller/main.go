@@ -164,24 +164,46 @@ func runLineChartMode(socketPath, title string, retries int, retryInterval time.
 
 	app := runtime.NewLineChartApp(title, 60)
 	random := rand.New(rand.NewSource(time.Now().UnixNano()))
+	cpuValue := 35.0 + random.Float64()*25.0
+	memoryValue := 45.0 + random.Float64()*20.0
 
-	app.PushSample(float64(random.Intn(101)))
+	app.PushSamples(map[string]float64{
+		"cpu":    cpuValue,
+		"memory": memoryValue,
+	})
 	if err := sender.SendDocument(app.RenderDocument()); err != nil {
 		return fmt.Errorf("linechart 初回レンダリング送信に失敗: %w", err)
 	}
 
-	log.Printf("linechart mode 起動: interval=1s")
+	log.Printf("linechart mode 起動: interval=1s series=cpu,memory")
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
 	for range ticker.C {
-		app.PushSample(float64(random.Intn(101)))
+		cpuValue = nextMetricValue(random, cpuValue, 0, 100, 12)
+		memoryValue = nextMetricValue(random, memoryValue, 0, 100, 7)
+		app.PushSamples(map[string]float64{
+			"cpu":    cpuValue,
+			"memory": memoryValue,
+		})
 		if err := sender.SendDocument(app.RenderDocument()); err != nil {
 			return fmt.Errorf("linechart 再レンダリング送信に失敗: %w", err)
 		}
 	}
 
 	return nil
+}
+
+func nextMetricValue(random *rand.Rand, current, min, max, maxDelta float64) float64 {
+	delta := (random.Float64()*2 - 1) * maxDelta
+	next := current + delta
+	if next < min {
+		return min
+	}
+	if next > max {
+		return max
+	}
+	return next
 }
 
 func sendRenderDocument(socketPath string, document schema.Document, retries int, retryInterval time.Duration) error {
