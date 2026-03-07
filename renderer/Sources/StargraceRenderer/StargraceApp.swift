@@ -35,6 +35,11 @@ struct ComponentNode: Codable, Sendable {
     let action: String?
     let spacing: Double?
     let children: [ComponentNode]?
+    let padding: Double?
+    let alignment: String?
+    let font: String?
+    let colour: String?
+    let size: Double?
 
     init(
         kind: ComponentKind,
@@ -50,7 +55,12 @@ struct ComponentNode: Codable, Sendable {
         thresholds: [LineChartThreshold]? = nil,
         action: String? = nil,
         spacing: Double? = nil,
-        children: [ComponentNode]? = nil
+        children: [ComponentNode]? = nil,
+        padding: Double? = nil,
+        alignment: String? = nil,
+        font: String? = nil,
+        colour: String? = nil,
+        size: Double? = nil
     ) {
         self.kind = kind
         self.id = id
@@ -66,6 +76,11 @@ struct ComponentNode: Codable, Sendable {
         self.action = action
         self.spacing = spacing
         self.children = children
+        self.padding = padding
+        self.alignment = alignment
+        self.font = font
+        self.colour = colour
+        self.size = size
     }
 }
 
@@ -785,9 +800,10 @@ struct DynamicNodeView: View {
     }
 
     private func renderNode(_ node: ComponentNode) -> AnyView {
+        let baseView: AnyView
         switch node.kind {
         case .vstack:
-            return AnyView(
+            baseView = AnyView(
                 VStack(alignment: .leading, spacing: node.spacing ?? 8) {
                     renderChildren(node.children ?? [])
                 }
@@ -795,14 +811,15 @@ struct DynamicNodeView: View {
         case .hstack:
             let children = node.children ?? []
             if shouldUseVerticalFallback(for: children) {
-                return AnyView(
+                baseView = AnyView(
                     VStack(alignment: .leading, spacing: node.spacing ?? 8) {
                         renderChildren(children)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 )
+                break
             }
-            return AnyView(
+            baseView = AnyView(
                 HStack(alignment: .center, spacing: node.spacing ?? 8) {
                     renderChildren(children)
                 }
@@ -811,7 +828,7 @@ struct DynamicNodeView: View {
         case .list:
             let children = node.children ?? []
             let heights = listHeights
-            return AnyView(
+            baseView = AnyView(
                 List {
                     renderChildren(children)
                 }
@@ -821,7 +838,7 @@ struct DynamicNodeView: View {
         case .scrollview:
             let children = node.children ?? []
             let heights = scrollViewHeights
-            return AnyView(
+            baseView = AnyView(
                 ScrollView {
                     VStack(alignment: .leading, spacing: node.spacing ?? 8) {
                         renderChildren(children)
@@ -831,34 +848,125 @@ struct DynamicNodeView: View {
                 .frame(minHeight: heights.min, maxHeight: heights.max)
             )
         case .linechart:
-            return AnyView(
+            baseView = AnyView(
                 LineChartNodeView(node: node)
             )
         case .text:
-            return AnyView(
+            baseView = AnyView(
                 Text(node.text ?? "")
                     .font(.system(size: 16, weight: .regular))
                     .fixedSize(horizontal: false, vertical: true)
             )
         case .textfield:
-            return AnyView(
+            baseView = AnyView(
                 TextFieldNodeView(node: node, onAction: onAction)
             )
         case .button:
             if isCompactLayout {
-                return AnyView(
+                baseView = AnyView(
                     Button(node.text ?? "Button") {
                         onAction(node.action, nil)
                     }
                     .buttonStyle(.bordered)
                 )
+                break
             }
-            return AnyView(
+            baseView = AnyView(
                 Button(node.text ?? "Button") {
                     onAction(node.action, nil)
                 }
                 .buttonStyle(.borderedProminent)
             )
+        }
+
+        return applyNodeStyle(baseView, node: node)
+    }
+
+    private func applyNodeStyle(_ view: AnyView, node: ComponentNode) -> AnyView {
+        var styledView = view
+
+        if let size = node.size, size > 0 {
+            styledView = AnyView(
+                styledView.font(.system(size: size, weight: resolvedFontWeight(node.font)))
+            )
+        } else if let font = node.font, !font.isEmpty {
+            styledView = AnyView(
+                styledView.font(.system(size: 16, weight: resolvedFontWeight(font)))
+            )
+        }
+
+        if let colour = resolveNamedOrHexColour(node.colour) {
+            styledView = AnyView(styledView.foregroundStyle(colour))
+        }
+
+        if let padding = node.padding, padding > 0 {
+            styledView = AnyView(styledView.padding(padding))
+        }
+
+        if let alignment = resolvedAlignment(node.alignment) {
+            styledView = AnyView(styledView.frame(maxWidth: .infinity, alignment: alignment))
+        }
+
+        return styledView
+    }
+
+    private func resolvedFontWeight(_ rawValue: String?) -> Font.Weight {
+        let normalised = rawValue?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+
+        switch normalised {
+        case "ultralight":
+            return .ultraLight
+        case "thin":
+            return .thin
+        case "light":
+            return .light
+        case "medium":
+            return .medium
+        case "semibold":
+            return .semibold
+        case "bold":
+            return .bold
+        case "heavy":
+            return .heavy
+        case "black":
+            return .black
+        default:
+            return .regular
+        }
+    }
+
+    private func resolvedAlignment(_ rawValue: String?) -> Alignment? {
+        let normalised = rawValue?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "")
+            .replacingOccurrences(of: "_", with: "")
+            .lowercased() ?? ""
+
+        switch normalised {
+        case "":
+            return nil
+        case "leading", "left", "start":
+            return .leading
+        case "centre", "center", "middle":
+            return .center
+        case "trailing", "right", "end":
+            return .trailing
+        case "topleading":
+            return .topLeading
+        case "toptrailing":
+            return .topTrailing
+        case "bottomleading":
+            return .bottomLeading
+        case "bottomtrailing":
+            return .bottomTrailing
+        case "top":
+            return .top
+        case "bottom":
+            return .bottom
+        default:
+            return nil
         }
     }
 
@@ -899,6 +1007,88 @@ struct DynamicNodeView: View {
         let buttonCount = children.filter { $0.kind == .button }.count
         return children.count >= 3 || buttonCount >= 2
     }
+}
+
+private func resolveNamedOrHexColour(_ rawValue: String?) -> Color? {
+    let normalised = rawValue?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .lowercased() ?? ""
+
+    switch normalised {
+    case "":
+        return nil
+    case "red":
+        return .red
+    case "orange":
+        return .orange
+    case "yellow":
+        return .yellow
+    case "green":
+        return .green
+    case "mint":
+        return .mint
+    case "teal":
+        return .teal
+    case "cyan":
+        return .cyan
+    case "blue":
+        return .blue
+    case "indigo":
+        return .indigo
+    case "pink":
+        return .pink
+    case "brown":
+        return .brown
+    case "gray", "grey":
+        return .gray
+    case "secondary":
+        return .secondary
+    case "primary":
+        return .primary
+    default:
+        return parseHexColourValue(normalised)
+    }
+}
+
+private func parseHexColourValue(_ rawValue: String) -> Color? {
+    guard !rawValue.isEmpty else {
+        return nil
+    }
+
+    var hex = rawValue
+    if hex.hasPrefix("#") {
+        hex.removeFirst()
+    }
+
+    guard hex.count == 6 || hex.count == 8,
+          let packed = UInt64(hex, radix: 16) else {
+        return nil
+    }
+
+    let red: UInt64
+    let green: UInt64
+    let blue: UInt64
+    let alpha: UInt64
+
+    if hex.count == 8 {
+        alpha = (packed >> 24) & 0xFF
+        red = (packed >> 16) & 0xFF
+        green = (packed >> 8) & 0xFF
+        blue = packed & 0xFF
+    } else {
+        alpha = 0xFF
+        red = (packed >> 16) & 0xFF
+        green = (packed >> 8) & 0xFF
+        blue = packed & 0xFF
+    }
+
+    return Color(
+        .sRGB,
+        red: Double(red) / 255,
+        green: Double(green) / 255,
+        blue: Double(blue) / 255,
+        opacity: Double(alpha) / 255
+    )
 }
 
 struct LineChartNodeView: View {
@@ -1160,86 +1350,10 @@ struct LineChartNodeView: View {
 
     private func resolvedColour(_ rawValue: String?, fallbackIndex: Int) -> Color {
         let palette: [Color] = [.green, .blue, .orange, .pink, .cyan, .teal, .indigo, .red, .mint]
-        let normalised = rawValue?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased() ?? ""
-
-        switch normalised {
-        case "red":
-            return .red
-        case "orange":
-            return .orange
-        case "yellow":
-            return .yellow
-        case "green":
-            return .green
-        case "mint":
-            return .mint
-        case "teal":
-            return .teal
-        case "cyan":
-            return .cyan
-        case "blue":
-            return .blue
-        case "indigo":
-            return .indigo
-        case "pink":
-            return .pink
-        case "brown":
-            return .brown
-        case "gray", "grey":
-            return .gray
-        case "secondary":
-            return .secondary
-        case "primary":
-            return .primary
-        default:
-            if let hexColour = parseHexColour(normalised) {
-                return hexColour
-            }
-            return palette[fallbackIndex % palette.count]
+        if let resolved = resolveNamedOrHexColour(rawValue) {
+            return resolved
         }
-    }
-
-    private func parseHexColour(_ rawValue: String) -> Color? {
-        guard !rawValue.isEmpty else {
-            return nil
-        }
-
-        var hex = rawValue
-        if hex.hasPrefix("#") {
-            hex.removeFirst()
-        }
-
-        guard hex.count == 6 || hex.count == 8,
-              let packed = UInt64(hex, radix: 16) else {
-            return nil
-        }
-
-        let red: UInt64
-        let green: UInt64
-        let blue: UInt64
-        let alpha: UInt64
-
-        if hex.count == 8 {
-            alpha = (packed >> 24) & 0xFF
-            red = (packed >> 16) & 0xFF
-            green = (packed >> 8) & 0xFF
-            blue = packed & 0xFF
-        } else {
-            alpha = 0xFF
-            red = (packed >> 16) & 0xFF
-            green = (packed >> 8) & 0xFF
-            blue = packed & 0xFF
-        }
-
-        return Color(
-            .sRGB,
-            red: Double(red) / 255,
-            green: Double(green) / 255,
-            blue: Double(blue) / 255,
-            opacity: Double(alpha) / 255
-        )
+        return palette[fallbackIndex % palette.count]
     }
 }
 

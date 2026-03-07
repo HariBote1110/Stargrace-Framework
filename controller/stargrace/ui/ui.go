@@ -109,6 +109,31 @@ func (e *Element) Spacing(value float64) *Element {
 	return e
 }
 
+func (e *Element) Padding(value float64) *Element {
+	e.node.Padding = &value
+	return e
+}
+
+func (e *Element) Alignment(value string) *Element {
+	e.node.Alignment = value
+	return e
+}
+
+func (e *Element) Font(value string) *Element {
+	e.node.Font = value
+	return e
+}
+
+func (e *Element) Colour(value string) *Element {
+	e.node.Colour = value
+	return e
+}
+
+func (e *Element) Size(value float64) *Element {
+	e.node.Size = &value
+	return e
+}
+
 func (e *Element) ChartMin(value float64) *Element {
 	e.node.Min = &value
 	return e

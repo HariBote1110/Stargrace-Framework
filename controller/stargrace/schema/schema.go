@@ -60,6 +60,11 @@ type Node struct {
 	Placeholder string               `json:"placeholder,omitempty" plist:"placeholder,omitempty"`
 	Value       string               `json:"value,omitempty" plist:"value,omitempty"`
 	Values      []float64            `json:"values,omitempty" plist:"values,omitempty"`
+	Padding     *float64             `json:"padding,omitempty" plist:"padding,omitempty"`
+	Alignment   string               `json:"alignment,omitempty" plist:"alignment,omitempty"`
+	Font        string               `json:"font,omitempty" plist:"font,omitempty"`
+	Colour      string               `json:"colour,omitempty" plist:"colour,omitempty"`
+	Size        *float64             `json:"size,omitempty" plist:"size,omitempty"`
 	Min         *float64             `json:"min,omitempty" plist:"min,omitempty"`
 	Max         *float64             `json:"max,omitempty" plist:"max,omitempty"`
 	Unit        string               `json:"unit,omitempty" plist:"unit,omitempty"`

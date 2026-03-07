@@ -1,37 +1,36 @@
-# Implementation Plan: linechart 複数系列・しきい値対応
+# Implementation Plan: ノード見た目プロパティ標準化
 
 ## 1. スコープ
 
-* 対象: `linechart` スキーマ拡張、Go UI DSL 拡張、Controller linechart モード拡張、Renderer 描画拡張。
-* 非対象: ノード差分更新プロトコル、持続接続以外の通信方式変更、ダッシュボード新規コンポーネント追加。
+* 対象: ノード共通スタイル項目追加、Go UI DSL 拡張、Renderer 共通スタイル適用。
+* 非対象: 差分更新プロトコル、ダッシュボード新規コンポーネント、通信方式変更。
 
 ## 2. 実装方針
 
-### スキーマ拡張
+### スキーマ拡張（Node 共通）
 
-* `schema.Node` に `min` `max` `unit` `series` `thresholds` を追加する。
-* 既存 `values` は残し、`series` が未指定のときは従来描画にフォールバックさせる。
+* `schema.Node` に `padding` `alignment` `font` `colour` `size` を追加する。
+* 任意項目として扱い、未指定時は従来挙動を維持する。
 
 ### Go UI DSL 拡張
 
-* `LineChartWithSeries()` と `ChartRange()` `ChartUnit()` `ChartSeries()` `ChartThresholds()` を追加する。
-* `ChartSeries()` で先頭系列を `values` へ複製し、古い Renderer でも最低限表示可能にする。
+* `Padding()` `Alignment()` `Font()` `Colour()` `Size()` を追加する。
+* 既存チェーン API と同様にノードへ直接設定する。
 
-### Controller linechart 拡張
+### Renderer 共通適用
 
-* `runtime.LineChartApp` を複数系列対応へ変更する。
-* 標準で `CPU` `Memory` の 2 系列を保持し、1 秒ごとに値を更新する。
-* デフォルトしきい値（High/Critical）を送信する。
+* `DynamicNodeView` でノード描画後に共通スタイルを一括適用する。
+* `font + size` `colour` `padding` `alignment` の順で適用する。
+* `colour` は色名と hex を受け付け、linechart 内色指定と解決ロジックを揃える。
 
-### Renderer 描画拡張
+### サンプル反映
 
-* `linechart` ノードで `series` を優先描画し、未指定時のみ `values` を使用する。
-* 複数折れ線としきい値破線を描画し、凡例に最新値を表示する。
-* `min/max/unit` を軸ラベルと値フォーマットに反映する。
+* `runtime.LineChartApp` のタイトル/サブタイトル/グラフ周辺で新スタイル項目を利用する。
+* 実際のレンダリングで標準化項目の効きを確認できる状態にする。
 
 ## 3. 受け入れ検証
 
 * テスト検証: `go test ./...`
 * ビルド検証: `swift build --package-path ./renderer`
-* 実機確認: `MODE=linechart make dev` で 2 系列としきい値線が 1 秒更新されること。
-* 互換確認: `values` のみを送る既存 payload でも描画されること。
+* 実機確認: `MODE=linechart make dev` で `padding` `alignment` `font/size` `colour` が反映されること。
+* 互換確認: スタイル未指定ノードで表示回帰がないこと。

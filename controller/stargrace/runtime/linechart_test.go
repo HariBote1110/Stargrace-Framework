@@ -39,8 +39,23 @@ func TestLineChartAppRendersLineChartNode(t *testing.T) {
 		t.Fatal("root should not be nil")
 	}
 
+	if document.Root.Padding == nil || *document.Root.Padding != 8 {
+		t.Fatalf("unexpected root padding: %+v", document.Root.Padding)
+	}
+
 	var chartNodeFound bool
+	var titleNodeFound bool
 	for _, child := range document.Root.Children {
+		if child.ID == "title" {
+			titleNodeFound = true
+			if child.Font != "bold" {
+				t.Fatalf("unexpected title font: %s", child.Font)
+			}
+			if child.Size == nil || *child.Size != 22 {
+				t.Fatalf("unexpected title size: %+v", child.Size)
+			}
+		}
+
 		if child.ID != "line_chart" {
 			continue
 		}
@@ -77,6 +92,10 @@ func TestLineChartAppRendersLineChartNode(t *testing.T) {
 
 	if !chartNodeFound {
 		t.Fatal("line_chart node not found")
+	}
+
+	if !titleNodeFound {
+		t.Fatal("title node not found")
 	}
 }
 

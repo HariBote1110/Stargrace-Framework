@@ -144,3 +144,36 @@ func TestChartSeriesCopiesValues(t *testing.T) {
 		t.Fatalf("series should be copied: %+v", chart.node.Series[0].Values)
 	}
 }
+
+func TestNodeStyleProperties(t *testing.T) {
+	label := Text("styled").
+		Padding(12).
+		Alignment("centre").
+		Font("bold").
+		Colour("blue").
+		Size(18)
+
+	if label == nil || label.node == nil {
+		t.Fatal("label should not be nil")
+	}
+
+	if label.node.Padding == nil || *label.node.Padding != 12 {
+		t.Fatalf("unexpected padding: %+v", label.node.Padding)
+	}
+
+	if label.node.Alignment != "centre" {
+		t.Fatalf("unexpected alignment: %s", label.node.Alignment)
+	}
+
+	if label.node.Font != "bold" {
+		t.Fatalf("unexpected font: %s", label.node.Font)
+	}
+
+	if label.node.Colour != "blue" {
+		t.Fatalf("unexpected colour: %s", label.node.Colour)
+	}
+
+	if label.node.Size == nil || *label.node.Size != 18 {
+		t.Fatalf("unexpected size: %+v", label.node.Size)
+	}
+}

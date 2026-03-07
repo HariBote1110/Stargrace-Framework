@@ -1,22 +1,21 @@
-# Task: linechart 複数系列・しきい値対応
+# Task: ノード見た目プロパティ標準化
 
 ## 背景
 
-通信基盤の持続接続化は完了したため、次はダッシュボード用途に向けて
-`linechart` ノードの表現力を拡張する。
-単一 `values` 配列だけでは、複数系列表示や運用しきい値表示を表現しづらい。
+linechart 拡張で描画情報は増えたが、ノード全体に共通して見た目を指定する手段が不足している。
+`padding` `alignment` `font` `colour` `size` を共通化し、Controller から一貫して見た目制御できるようにする。
 
 ## 目的
 
-* `schema.Node` の `linechart` に `min/max/unit/series/thresholds` を追加する。
-* 既存 `values` は維持し、後方互換を保ったまま段階移行できるようにする。
-* Controller `linechart` モードを CPU/Memory の 2 系列送信へ拡張する。
-* Renderer の折れ線グラフ描画を複数系列・しきい値線表示へ対応する。
+* `schema.Node` に共通スタイル項目 `padding/alignment/font/colour/size` を追加する。
+* Go UI DSL から同項目をチェーンで設定できるようにする。
+* Renderer で同項目を共通適用し、`text` `button` `linechart` を含むノードで反映する。
+* 既存ノード（スタイル未指定）は従来描画と互換を保つ。
 
 ## 完了条件
 
-* Go UI DSL から複数系列・しきい値を設定できる。
-* `--mode linechart` が 1 秒ごとに 2 系列を更新し、`linechart` ノードへ送る。
-* Renderer で複数線としきい値線、`min/max/unit` ラベルが表示される。
-* 既存 `values` のみ送信でも折れ線グラフが表示される。
+* Go 側で `Padding()` `Alignment()` `Font()` `Colour()` `Size()` が利用できる。
+* Renderer が `padding` `alignment` `font/size` `colour` を共通適用する。
+* `linechart` サンプルで新プロパティを実使用して表示差分を確認できる。
+* スタイル未指定ノードで表示回帰がない。
 * `go test ./...` と `swift build --package-path ./renderer` が成功する。

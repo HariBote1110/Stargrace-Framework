@@ -153,6 +153,12 @@ AltStore で再署名してインストールする前提。
 * Render ソケット受信は framed / legacy の両方式に対応。
 * Event 送信は持続接続 + framed 方式で送信し、失敗時は再接続して再送する。
 
+### 6.6 ノード見た目プロパティ標準化
+
+* Node の `padding` `alignment` `font` `colour` `size` を Renderer 側で共通適用。
+* `colour` は色名と hex（`#RRGGBB` / `#AARRGGBB`）に対応。
+* スタイル未指定時は従来のデフォルト表示を維持。
+
 ## 7. SDUI スキーマ
 
 * ワイヤ形式は binary plist（以下は論理構造の例）
@@ -217,6 +223,11 @@ AltStore で再署名してインストールする前提。
 * `action`: `button` や `textfield` Submit 時のアクション名
 * `spacing`: `vstack` / `hstack` の間隔
 * `children`: コンテナノードの子要素
+* `padding`: ノード外周余白
+* `alignment`: ノード配置（`leading` `centre` `trailing` など）
+* `font`: フォントウェイト（`regular` `medium` `bold` など）
+* `colour`: 前景色（色名または `#RRGGBB` / `#AARRGGBB`）
+* `size`: フォントサイズ
 
 #### linechart 拡張
 
@@ -263,6 +274,11 @@ AltStore で再署名してインストールする前提。
 * `(*Element).Placeholder(value string) *Element`
 * `(*Element).Value(value string) *Element`
 * `(*Element).Spacing(value float64) *Element`
+* `(*Element).Padding(value float64) *Element`
+* `(*Element).Alignment(value string) *Element`
+* `(*Element).Font(value string) *Element`
+* `(*Element).Colour(value string) *Element`
+* `(*Element).Size(value float64) *Element`
 * `(*Element).ChartMin(value float64) *Element`
 * `(*Element).ChartMax(value float64) *Element`
 * `(*Element).ChartRange(min, max float64) *Element`

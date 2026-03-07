@@ -50,6 +50,11 @@
 * `placeholder`: `textfield` のプレースホルダー
 * `value`: `textfield` の初期値
 * `action`: `button` の論理アクション名
+* `padding`: ノード外周余白（任意）
+* `alignment`: ノード配置（例: `leading` `centre` `trailing`）
+* `font`: フォントウェイト指定（例: `regular` `medium` `bold`）
+* `colour`: 文字色/前景色（色名または `#RRGGBB` / `#AARRGGBB`）
+* `size`: フォントサイズ（任意）
 
 ### linechart 拡張フィールド
 

@@ -139,11 +139,11 @@ func (a *LineChartApp) RenderDocument() schema.Document {
 
 	return ui.Document(
 		ui.VStack(
-			ui.Text(a.title).ID("title"),
-			ui.Text("毎秒ランダム値を更新中 (CPU / Memory)").ID("chart_subtitle"),
-			chart,
-			ui.Text(a.renderLatestSummary()).ID("chart_latest"),
-		).ID("root").Spacing(12),
+			ui.Text(a.title).ID("title").Font("bold").Size(22),
+			ui.Text("毎秒ランダム値を更新中 (CPU / Memory)").ID("chart_subtitle").Colour("secondary").Size(13),
+			chart.Padding(6),
+			ui.Text(a.renderLatestSummary()).ID("chart_latest").Colour("secondary").Size(12),
+		).ID("root").Spacing(12).Padding(8),
 	)
 }
 
