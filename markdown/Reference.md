@@ -74,9 +74,9 @@ AltStore で再署名してインストールする前提。
 * `--event-socket` (default: `/tmp/stargrace-events.sock`)  
   Event 受信待受 UDS
 * `--message` (default: `Stargrace Counter`)  
-  `text`/`render`/`counter` モードで利用する表示文字列
+  `text`/`render`/`counter`/`linechart` モードで利用する表示文字列
 * `--mode` (default: `counter`)  
-  `counter` / `interactive` / `render` / `sdui` / `text`
+  `counter` / `interactive` / `linechart` / `render` / `sdui` / `text`
 * `--retries` (default: `40`)  
   Render ソケット接続のリトライ回数
 * `--retry-interval` (default: `250ms`)  
@@ -87,10 +87,13 @@ AltStore で再署名してインストールする前提。
 * `text`: `--message` のプレーンテキストを送信
 * `render` / `sdui`: 固定レイアウトの Render ドキュメントを binary plist で送信
 * `counter` / `interactive`: Counter 状態を保持し、イベント受信ごとに再レンダリング
+* `linechart`: 1 秒ごとにランダム値を生成し、折れ線グラフ用ドキュメントを再送
 
 ### 5.3 イベント受信仕様
 
-* Event Socket で 1 メッセージずつ受信
+* Event Socket は length-prefix フレームを優先受信
+* 持続接続で複数イベントを連続受信可能
+* legacy 形式（接続ごと単発送信）も後方互換で受理
 * binary plist の `event` を優先解析
 * plist 解析失敗時はプレーン文字列を `action` として扱う
 * `type` が存在する場合は `event` 以外を拒否
@@ -147,6 +150,8 @@ AltStore で再署名してインストールする前提。
 * payload デコードはバックグラウンドタスクで実行し、MainActor 負荷を削減。
 * `STARGRACE_RENDER_MAX_FPS` を超える更新は次回 flush で最新値へ吸収。
 * render 受信時の `statusMessage` 更新を抑制し、不要な再描画トリガを減らす。
+* Render ソケット受信は framed / legacy の両方式に対応。
+* Event 送信は持続接続 + framed 方式で送信し、失敗時は再接続して再送する。
 
 ## 7. SDUI スキーマ
 
@@ -172,7 +177,10 @@ AltStore で再署名してインストールする前提。
 {
   "type": "event",
   "action": "add_note",
-  "value": "my first note"
+  "value": "my first note",
+  "payload": {
+    "string": "my first note"
+  }
 }
 ```
 
@@ -188,14 +196,25 @@ AltStore で再署名してインストールする前提。
 * `type`: `event` 固定
 * `action`: 実行する論理アクション
 * `value`: 補助入力値（任意）
+* `payload`: 型付き補助入力（任意）
+
+#### Event payload
+
+* `string`: 文字列値
+* `number`: 数値
+* `bool`: 真偽値
+* `strings`: 文字列配列
+* `numbers`: 数値配列
+* `object`: 文字列辞書
 
 #### Node 共通
 
-* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `text` / `textfield` / `button`
+* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button`
 * `id`: 任意識別子
 * `text`: `text` 本文、`button` ラベル
 * `placeholder`: `textfield` プレースホルダー
 * `value`: `textfield` 初期値
+* `values`: `linechart` 用の数値配列（0..100 想定）
 * `action`: `button` や `textfield` Submit 時のアクション名
 * `spacing`: `vstack` / `hstack` の間隔
 * `children`: コンテナノードの子要素
@@ -210,6 +229,7 @@ AltStore で再署名してインストールする前提。
 * `HStack(children ...*Element) *Element`
 * `List(children ...*Element) *Element`
 * `ScrollView(children ...*Element) *Element`
+* `LineChart(values []float64) *Element`
 * `Text(value string) *Element`
 * `TextField(value string) *Element`
 * `Button(label string) *Element`
@@ -255,7 +275,15 @@ doc := ui.Document(root)
 * Notes 初期値は `Stargrace Framework` と `Phase 4`
 * 未対応アクションは無視（再レンダリングなし）
 
-## 10. `.app` バンドル構成
+## 10. 折れ線グラフサンプル仕様
+
+`--mode linechart` が提供する挙動:
+
+* 1 秒ごとに 0..100 のランダム値を生成
+* 最新 60 点を `linechart` ノードへ送信
+* `title` `linechart` `最新値テキスト` を含むドキュメントを再送
+
+## 11. `.app` バンドル構成
 
 `make bundle-app` 実行時の出力:
 
@@ -270,17 +298,17 @@ dist/
       Resources/
 ```
 
-### 10.1 `scripts/build_app.sh` オプション
+### 11.1 `scripts/build_app.sh` オプション
 
 * `--app-name NAME`
 * `--bundle-id ID`
 * `--output-dir DIR`
 * `--no-sign`（ad-hoc 署名をスキップ）
 
-## 11. 既知の制約（Phase 4）
+## 12. 既知の制約（Phase 4）
 
 * シリアライズ方式は binary plist 固定（MessagePack / Protocol Buffers 未導入）
 * 差分レンダリングは未実装（イベントごとに全体再送）
 * notarization / Developer ID 署名は未対応
-* コンポーネントは基本セット（`vstack` `hstack` `list` `scrollview` `text` `textfield` `button`）のみ
+* コンポーネントは基本セット（`vstack` `hstack` `list` `scrollview` `linechart` `text` `textfield` `button`）のみ
 * iOS / iPadOS は埋め込み Controller 前提で、Renderer からの外部プロセス起動は対象外

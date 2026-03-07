@@ -71,6 +71,43 @@ func TestCounterAppAddNote(t *testing.T) {
 	}
 }
 
+func TestCounterAppAddNoteWithPayloadString(t *testing.T) {
+	app := NewCounterApp("counter")
+	note := "payload note"
+	ok := app.ApplyEvent(schema.Event{
+		Type:   schema.MessageTypeEvent,
+		Action: ActionAddNote,
+		Payload: &schema.EventPayload{
+			String: &note,
+		},
+	})
+	if !ok {
+		t.Fatal("payload.string による add_note が適用されませんでした")
+	}
+
+	document := app.RenderDocument()
+	if document.Root == nil {
+		t.Fatal("root が nil です")
+	}
+
+	var found bool
+	for _, child := range document.Root.Children {
+		if child.ID != "notes_list" {
+			continue
+		}
+		for _, noteNode := range child.Children {
+			if noteNode.Text == note {
+				found = true
+				break
+			}
+		}
+	}
+
+	if !found {
+		t.Fatal("payload note が描画に反映されていません")
+	}
+}
+
 func TestCounterAppRejectsUnknownAction(t *testing.T) {
 	app := NewCounterApp("counter")
 	if app.ApplyEvent(schema.Event{Type: schema.MessageTypeEvent, Action: "unknown"}) {

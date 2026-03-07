@@ -1,11 +1,13 @@
 package main
 
 import (
+	"encoding/binary"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
+	"math/rand"
 	"net"
 	"os"
 	"strings"
@@ -23,13 +25,14 @@ const (
 	defaultEventSocketPath = "/tmp/stargrace-events.sock"
 	defaultMessage         = "Stargrace Counter"
 	defaultMode            = "counter"
+	maxFramePayloadSize    = 16 * 1024 * 1024
 )
 
 func main() {
 	socketPath := flag.String("socket", defaultSocketPath, "接続先の Unix Domain Socket パス")
 	eventSocketPath := flag.String("event-socket", defaultEventSocketPath, "イベント受信用 Unix Domain Socket パス")
 	message := flag.String("message", defaultMessage, "表示する本文またはタイトル")
-	mode := flag.String("mode", defaultMode, "送信モード: counter, render, text")
+	mode := flag.String("mode", defaultMode, "送信モード: counter, linechart, render, text")
 	retries := flag.Int("retries", 40, "接続リトライ回数")
 	retryInterval := flag.Duration("retry-interval", 250*time.Millisecond, "接続リトライ間隔")
 	flag.Parse()
@@ -59,14 +62,84 @@ func run(mode, socketPath, eventSocketPath, message string, retries int, retryIn
 		return nil
 	case "counter", "interactive":
 		return runCounterMode(socketPath, eventSocketPath, message, retries, retryInterval)
+	case "linechart", "chart":
+		return runLineChartMode(socketPath, message, retries, retryInterval)
 	default:
 		return fmt.Errorf("不明なモードです: %s", mode)
 	}
 }
 
+type persistentRenderSender struct {
+	socketPath    string
+	retries       int
+	retryInterval time.Duration
+	conn          net.Conn
+}
+
+func newPersistentRenderSender(socketPath string, retries int, retryInterval time.Duration) *persistentRenderSender {
+	return &persistentRenderSender{
+		socketPath:    socketPath,
+		retries:       retries,
+		retryInterval: retryInterval,
+	}
+}
+
+func (s *persistentRenderSender) SendDocument(document schema.Document) error {
+	payload, err := plist.Marshal(document, plist.BinaryFormat)
+	if err != nil {
+		return fmt.Errorf("ドキュメント plist 化に失敗: %w", err)
+	}
+
+	return s.sendPayload(payload)
+}
+
+func (s *persistentRenderSender) sendPayload(payload []byte) error {
+	if err := s.ensureConnected(); err != nil {
+		return err
+	}
+
+	if err := writeFramedPayload(s.conn, payload); err == nil {
+		return nil
+	}
+
+	_ = s.Close()
+	if err := s.ensureConnected(); err != nil {
+		return err
+	}
+
+	return writeFramedPayload(s.conn, payload)
+}
+
+func (s *persistentRenderSender) ensureConnected() error {
+	if s.conn != nil {
+		return nil
+	}
+
+	conn, err := dialWithRetry(s.socketPath, s.retries, s.retryInterval)
+	if err != nil {
+		return fmt.Errorf("ソケット接続に失敗しました: %w", err)
+	}
+
+	s.conn = conn
+	return nil
+}
+
+func (s *persistentRenderSender) Close() error {
+	if s.conn == nil {
+		return nil
+	}
+
+	err := s.conn.Close()
+	s.conn = nil
+	return err
+}
+
 func runCounterMode(socketPath, eventSocketPath, title string, retries int, retryInterval time.Duration) error {
+	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
+	defer sender.Close()
+
 	app := runtime.NewCounterApp(title)
-	if err := sendRenderDocument(socketPath, app.RenderDocument(), retries, retryInterval); err != nil {
+	if err := sender.SendDocument(app.RenderDocument()); err != nil {
 		return fmt.Errorf("初回レンダリング送信に失敗: %w", err)
 	}
 
@@ -78,11 +151,37 @@ func runCounterMode(socketPath, eventSocketPath, title string, retries int, retr
 		}
 
 		log.Printf("イベント受信: action=%s count=%d", event.Action, app.Count())
-		if err := sendRenderDocument(socketPath, app.RenderDocument(), retries, retryInterval); err != nil {
+		if err := sender.SendDocument(app.RenderDocument()); err != nil {
 			return fmt.Errorf("再レンダリング送信に失敗: %w", err)
 		}
 		return nil
 	})
+}
+
+func runLineChartMode(socketPath, title string, retries int, retryInterval time.Duration) error {
+	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
+	defer sender.Close()
+
+	app := runtime.NewLineChartApp(title, 60)
+	random := rand.New(rand.NewSource(time.Now().UnixNano()))
+
+	app.PushSample(float64(random.Intn(101)))
+	if err := sender.SendDocument(app.RenderDocument()); err != nil {
+		return fmt.Errorf("linechart 初回レンダリング送信に失敗: %w", err)
+	}
+
+	log.Printf("linechart mode 起動: interval=1s")
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+
+	for range ticker.C {
+		app.PushSample(float64(random.Intn(101)))
+		if err := sender.SendDocument(app.RenderDocument()); err != nil {
+			return fmt.Errorf("linechart 再レンダリング送信に失敗: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func sendRenderDocument(socketPath string, document schema.Document, retries int, retryInterval time.Duration) error {
@@ -120,6 +219,103 @@ func writeAll(writer io.Writer, payload []byte) error {
 	return nil
 }
 
+func writeFramedPayload(writer io.Writer, payload []byte) error {
+	if len(payload) == 0 {
+		return errors.New("空ペイロードは送信できません")
+	}
+	if len(payload) > maxFramePayloadSize {
+		return fmt.Errorf("ペイロードサイズが上限を超えています: %d", len(payload))
+	}
+
+	header := make([]byte, 4)
+	binary.BigEndian.PutUint32(header, uint32(len(payload)))
+	if err := writeAll(writer, header); err != nil {
+		return err
+	}
+
+	return writeAll(writer, payload)
+}
+
+func consumeConnectionPayloads(conn net.Conn, onPayload func(payload []byte) error) error {
+	var hasProcessedFrame bool
+
+	for {
+		header := make([]byte, 4)
+		readBytes, err := readAtLeast(conn, header, 4)
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			if errors.Is(err, io.ErrUnexpectedEOF) {
+				if hasProcessedFrame {
+					return err
+				}
+
+				legacyPayload := append([]byte{}, header[:readBytes]...)
+				tail, readErr := io.ReadAll(conn)
+				if readErr != nil {
+					return readErr
+				}
+				legacyPayload = append(legacyPayload, tail...)
+				if len(legacyPayload) == 0 {
+					return nil
+				}
+				return onPayload(legacyPayload)
+			}
+			return err
+		}
+
+		frameSize := int(binary.BigEndian.Uint32(header))
+		if frameSize <= 0 || frameSize > maxFramePayloadSize {
+			if hasProcessedFrame {
+				return fmt.Errorf("不正なフレームサイズ: %d", frameSize)
+			}
+
+			legacyPayload := append([]byte{}, header...)
+			tail, readErr := io.ReadAll(conn)
+			if readErr != nil {
+				return readErr
+			}
+			legacyPayload = append(legacyPayload, tail...)
+			if len(legacyPayload) == 0 {
+				return nil
+			}
+			return onPayload(legacyPayload)
+		}
+
+		payload := make([]byte, frameSize)
+		if _, err := io.ReadFull(conn, payload); err != nil {
+			return err
+		}
+
+		hasProcessedFrame = true
+		if err := onPayload(payload); err != nil {
+			return err
+		}
+	}
+}
+
+func readAtLeast(reader io.Reader, buffer []byte, min int) (int, error) {
+	offset := 0
+	for offset < min {
+		readCount, err := reader.Read(buffer[offset:])
+		if readCount > 0 {
+			offset += readCount
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				if offset == 0 {
+					return 0, io.EOF
+				}
+				return offset, io.ErrUnexpectedEOF
+			}
+			return offset, err
+		}
+	}
+
+	return offset, nil
+}
+
 func serveEvents(eventSocketPath string, handler func(event schema.Event) error) error {
 	if eventSocketPath == "" {
 		return errors.New("event socket path が空です")
@@ -144,26 +340,26 @@ func serveEvents(eventSocketPath string, handler func(event schema.Event) error)
 			return fmt.Errorf("イベント接続受理に失敗: %w", err)
 		}
 
-		payload, err := io.ReadAll(conn)
+		if err := consumeConnectionPayloads(conn, func(payload []byte) error {
+			if len(payload) == 0 {
+				return nil
+			}
+
+			event, parseErr := parseEventPayload(payload)
+			if parseErr != nil {
+				log.Printf("イベント解析に失敗しました: %v", parseErr)
+				return nil
+			}
+
+			if handlerErr := handler(event); handlerErr != nil {
+				log.Printf("イベント処理に失敗しました: %v", handlerErr)
+			}
+			return nil
+		}); err != nil {
+			log.Printf("イベント接続処理に失敗しました: %v", err)
+		}
+
 		_ = conn.Close()
-		if err != nil {
-			log.Printf("イベント受信に失敗しました: %v", err)
-			continue
-		}
-
-		if len(payload) == 0 {
-			continue
-		}
-
-		event, err := parseEventPayload(payload)
-		if err != nil {
-			log.Printf("イベント解析に失敗しました: %v", err)
-			continue
-		}
-
-		if err := handler(event); err != nil {
-			log.Printf("イベント処理に失敗しました: %v", err)
-		}
 	}
 }
 
@@ -176,6 +372,10 @@ func parseEventPayload(payload []byte) (schema.Event, error) {
 		event.Action = strings.TrimSpace(event.Action)
 		if event.Action == "" {
 			return schema.Event{}, errors.New("action が空です")
+		}
+		event.Value = strings.TrimSpace(event.Value)
+		if event.Value == "" && event.Payload != nil && event.Payload.String != nil {
+			event.Value = strings.TrimSpace(*event.Payload.String)
 		}
 		event.Type = schema.MessageTypeEvent
 		return event, nil

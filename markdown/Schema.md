@@ -3,7 +3,9 @@
 ## 伝送形式
 
 * SDUI モードでは、Controller -> Renderer、Renderer -> Controller ともに **Binary Property List (binary plist)** を使用する。
-* 1 接続につき 1 メッセージを送信し、送信後に接続をクローズする。
+* 伝送は **4 byte length-prefix + payload** のフレーム方式を基本とする。
+* `counter` / `linechart` では持続接続上で複数フレームを連続送信できる。
+* 後方互換のため、受信側は legacy 形式（接続ごと単発送信）も受理する。
 * `embedded` モードではプロセス間通信を使わず、同一プロセス内で同じ論理構造を扱う。
 * 下記は **論理構造** を示す（ワイヤ上は JSON ではない）。
 
@@ -40,10 +42,11 @@
 
 ### ノード共通
 
-* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `text` / `textfield` / `button`
+* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button`
 * `id`: 任意の識別子
 * `spacing`: `vstack` / `hstack` で利用
 * `children`: `vstack` / `hstack` の子ノード配列
+* `values`: `linechart` のプロット値配列（0..100 想定）
 * `text`: `text` の内容、`button` のラベル
 * `placeholder`: `textfield` のプレースホルダー
 * `value`: `textfield` の初期値
@@ -54,6 +57,16 @@
 * `type`: `event` 固定。
 * `action`: `button` クリック時に送る論理アクション名。
 * `value`: `textfield` 送信時の入力値（任意）。
+* `payload`: 型付きペイロード（任意）。
+
+### Event payload
+
+* `string`: 文字列値
+* `number`: 数値
+* `bool`: 真偽値
+* `strings`: 文字列配列
+* `numbers`: 数値配列
+* `object`: 文字列辞書
 
 ## 方針メモ
 

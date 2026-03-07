@@ -14,6 +14,7 @@ enum ComponentKind: String, Codable, Sendable {
     case hstack
     case list
     case scrollview
+    case linechart
     case text
     case textfield
     case button
@@ -25,20 +26,41 @@ struct ComponentNode: Codable, Sendable {
     let text: String?
     let placeholder: String?
     let value: String?
+    let values: [Double]?
     let action: String?
     let spacing: Double?
     let children: [ComponentNode]?
+}
+
+struct EventPayload: Encodable, Sendable {
+    let string: String?
+    let number: Double?
+    let bool: Bool?
+
+    init(string: String? = nil, number: Double? = nil, bool: Bool? = nil) {
+        self.string = string
+        self.number = number
+        self.bool = bool
+    }
 }
 
 struct EventMessage: Encodable, Sendable {
     let type: String
     let action: String
     let value: String?
+    let payload: EventPayload?
 
-    init(action: String, value: String? = nil) {
+    init(action: String, value: String? = nil, payload: EventPayload? = nil) {
         self.type = "event"
         self.action = action
         self.value = value
+        if let payload {
+            self.payload = payload
+        } else if let value, !value.isEmpty {
+            self.payload = EventPayload(string: value)
+        } else {
+            self.payload = nil
+        }
     }
 }
 
@@ -111,6 +133,7 @@ extension ComponentNode {
             text: nil,
             placeholder: nil,
             value: nil,
+            values: nil,
             action: nil,
             spacing: spacing,
             children: children
@@ -124,6 +147,7 @@ extension ComponentNode {
             text: nil,
             placeholder: nil,
             value: nil,
+            values: nil,
             action: nil,
             spacing: spacing,
             children: children
@@ -137,6 +161,7 @@ extension ComponentNode {
             text: nil,
             placeholder: nil,
             value: nil,
+            values: nil,
             action: nil,
             spacing: nil,
             children: children
@@ -150,9 +175,24 @@ extension ComponentNode {
             text: nil,
             placeholder: nil,
             value: nil,
+            values: nil,
             action: nil,
             spacing: nil,
             children: children
+        )
+    }
+
+    static func lineChart(id: String? = nil, values: [Double] = []) -> ComponentNode {
+        ComponentNode(
+            kind: .linechart,
+            id: id,
+            text: nil,
+            placeholder: nil,
+            value: nil,
+            values: values,
+            action: nil,
+            spacing: nil,
+            children: nil
         )
     }
 
@@ -163,6 +203,7 @@ extension ComponentNode {
             text: value,
             placeholder: nil,
             value: nil,
+            values: nil,
             action: nil,
             spacing: nil,
             children: nil
@@ -181,6 +222,7 @@ extension ComponentNode {
             text: nil,
             placeholder: placeholder,
             value: value,
+            values: nil,
             action: action,
             spacing: nil,
             children: nil
@@ -194,6 +236,7 @@ extension ComponentNode {
             text: label,
             placeholder: nil,
             value: nil,
+            values: nil,
             action: action,
             spacing: nil,
             children: nil
@@ -733,6 +776,10 @@ struct DynamicNodeView: View {
                 }
                 .frame(minHeight: heights.min, maxHeight: heights.max)
             )
+        case .linechart:
+            return AnyView(
+                LineChartNodeView(values: node.values ?? [])
+            )
         case .text:
             return AnyView(
                 Text(node.text ?? "")
@@ -797,6 +844,150 @@ struct DynamicNodeView: View {
 
         let buttonCount = children.filter { $0.kind == .button }.count
         return children.count >= 3 || buttonCount >= 2
+    }
+}
+
+struct LineChartNodeView: View {
+    let values: [Double]
+#if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#endif
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { proxy in
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10)
+                        .fill(Color.secondary.opacity(0.08))
+
+                    gridPath(in: proxy.size)
+                        .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
+
+                    if values.count > 1 {
+                        areaPath(in: proxy.size)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.green.opacity(0.32), Color.green.opacity(0.03)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+
+                        linePath(in: proxy.size)
+                            .stroke(
+                                Color.green,
+                                style: StrokeStyle(
+                                    lineWidth: 2.0,
+                                    lineCap: .round,
+                                    lineJoin: .round
+                                )
+                            )
+                    } else if let onlyValue = values.first {
+                        Circle()
+                            .fill(Color.green)
+                            .frame(width: 8, height: 8)
+                            .position(point(at: 0, value: onlyValue, in: proxy.size))
+                    } else {
+                        Text("データ待機中")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(height: chartHeight)
+
+            HStack {
+                Text("0")
+                Spacer()
+                Text(values.isEmpty ? "--" : String(format: "%.0f", latestValue))
+                Spacer()
+                Text("100")
+            }
+            .font(.system(size: 11, weight: .regular))
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var latestValue: Double {
+        values.last ?? 0
+    }
+
+    private var chartHeight: CGFloat {
+        isCompactLayout ? 150 : 220
+    }
+
+    private var isCompactLayout: Bool {
+#if os(iOS)
+        horizontalSizeClass == .compact
+#else
+        false
+#endif
+    }
+
+    private func point(at index: Int, value: Double, in size: CGSize) -> CGPoint {
+        let safeWidth = max(size.width, 1)
+        let safeHeight = max(size.height, 1)
+        let clampedValue = min(max(value, 0), 100)
+        let normalisedValue = clampedValue / 100
+
+        if values.count <= 1 {
+            let y = (1 - CGFloat(normalisedValue)) * safeHeight
+            return CGPoint(x: safeWidth / 2, y: y)
+        }
+
+        let denominator = max(values.count - 1, 1)
+        let x = CGFloat(index) / CGFloat(denominator) * safeWidth
+        let y = (1 - CGFloat(normalisedValue)) * safeHeight
+        return CGPoint(x: x, y: y)
+    }
+
+    private func linePath(in size: CGSize) -> Path {
+        var path = Path()
+        guard values.count > 1 else {
+            return path
+        }
+
+        for (index, value) in values.enumerated() {
+            let point = point(at: index, value: value, in: size)
+            if index == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+        return path
+    }
+
+    private func areaPath(in size: CGSize) -> Path {
+        var path = linePath(in: size)
+        guard let lastIndex = values.indices.last else {
+            return path
+        }
+
+        path.addLine(to: CGPoint(x: point(at: lastIndex, value: values[lastIndex], in: size).x, y: size.height))
+        path.addLine(to: CGPoint(x: 0, y: size.height))
+        path.closeSubpath()
+        return path
+    }
+
+    private func gridPath(in size: CGSize) -> Path {
+        var path = Path()
+        let horizontalLines = 4
+        let verticalLines = 5
+
+        for step in 0...horizontalLines {
+            let y = size.height * CGFloat(step) / CGFloat(horizontalLines)
+            path.move(to: CGPoint(x: 0, y: y))
+            path.addLine(to: CGPoint(x: size.width, y: y))
+        }
+
+        for step in 0...verticalLines {
+            let x = size.width * CGFloat(step) / CGFloat(verticalLines)
+            path.move(to: CGPoint(x: x, y: 0))
+            path.addLine(to: CGPoint(x: x, y: size.height))
+        }
+
+        return path
     }
 }
 
@@ -988,10 +1179,14 @@ final class ControllerBootstrapper {
 }
 #endif
 
+private let socketFrameHeaderSize = 4
+private let socketMaxFramePayloadSize = 16 * 1024 * 1024
+
 enum EventForwarderError: LocalizedError {
     case socketCreationFailed(code: Int32)
     case pathTooLong
     case connectFailed(code: Int32)
+    case invalidPayloadSize(size: Int)
     case writeFailed(code: Int32)
 
     var errorDescription: String? {
@@ -1002,6 +1197,8 @@ enum EventForwarderError: LocalizedError {
             return "event socket パスが長すぎます"
         case let .connectFailed(code):
             return "event socket 接続に失敗しました (errno=\(code))"
+        case let .invalidPayloadSize(size):
+            return "event payload サイズが不正です (size=\(size))"
         case let .writeFailed(code):
             return "event 送信に失敗しました (errno=\(code))"
         }
@@ -1011,6 +1208,8 @@ enum EventForwarderError: LocalizedError {
 final class EventForwarder {
     private let socketPath: String
     private let encoder: PropertyListEncoder
+    private let queue = DispatchQueue(label: "stargrace.renderer.event")
+    private var socketFD: Int32 = -1
 
     init(socketPath: String) {
         self.socketPath = socketPath
@@ -1022,16 +1221,34 @@ final class EventForwarder {
     func sendAction(_ action: String, value: String? = nil) throws {
         let event = EventMessage(action: action, value: value)
         let payload = try encoder.encode(event)
-        try send(payload)
+        try queue.sync {
+            try sendLocked(payload)
+        }
     }
 
-    private func send(_ payload: Data) throws {
+    private func sendLocked(_ payload: Data) throws {
+        guard !payload.isEmpty, payload.count <= socketMaxFramePayloadSize else {
+            throw EventForwarderError.invalidPayloadSize(size: payload.count)
+        }
+
+        try ensureConnectionLocked()
+        if try writeFrameLocked(payload) {
+            return
+        }
+
+        closeConnectionLocked()
+        try ensureConnectionLocked()
+        _ = try writeFrameLocked(payload)
+    }
+
+    private func ensureConnectionLocked() throws {
+        guard socketFD < 0 else {
+            return
+        }
+
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else {
             throw EventForwarderError.socketCreationFailed(code: errno)
-        }
-        defer {
-            close(fd)
         }
 
         var address = sockaddr_un()
@@ -1057,9 +1274,23 @@ final class EventForwarder {
         }
 
         guard connectResult == 0 else {
+            close(fd)
             throw EventForwarderError.connectFailed(code: errno)
         }
 
+        socketFD = fd
+    }
+
+    @discardableResult
+    private func writeFrameLocked(_ payload: Data) throws -> Bool {
+        var frameSize = UInt32(payload.count).bigEndian
+        let header = withUnsafeBytes(of: &frameSize) { Data($0) }
+        try writeAllLocked(header)
+        try writeAllLocked(payload)
+        return true
+    }
+
+    private func writeAllLocked(_ payload: Data) throws {
         let didWriteAll = payload.withUnsafeBytes { rawBuffer -> Bool in
             guard let baseAddress = rawBuffer.baseAddress else {
                 return false
@@ -1067,7 +1298,7 @@ final class EventForwarder {
 
             var offset = 0
             while offset < payload.count {
-                let written = write(fd, baseAddress.advanced(by: offset), payload.count - offset)
+                let written = write(socketFD, baseAddress.advanced(by: offset), payload.count - offset)
                 if written <= 0 {
                     return false
                 }
@@ -1078,6 +1309,22 @@ final class EventForwarder {
 
         guard didWriteAll else {
             throw EventForwarderError.writeFailed(code: errno)
+        }
+    }
+
+    private func closeConnectionLocked() {
+        guard socketFD >= 0 else {
+            return
+        }
+
+        _ = shutdown(socketFD, SHUT_RDWR)
+        close(socketFD)
+        socketFD = -1
+    }
+
+    deinit {
+        queue.sync {
+            closeConnectionLocked()
         }
     }
 }
@@ -1179,6 +1426,13 @@ final class UnixSocketServer: @unchecked Sendable {
         stop()
     }
 
+    private enum ExactReadResult {
+        case bytes([UInt8])
+        case eof
+        case partial([UInt8])
+        case failure(code: Int32)
+    }
+
     private func acceptLoop(onMessage: @escaping @Sendable (Data) -> Void) {
         while isRunning {
             let clientFD = accept(serverFD, nil, nil)
@@ -1189,25 +1443,128 @@ final class UnixSocketServer: @unchecked Sendable {
                 continue
             }
 
-            var bytes = [UInt8](repeating: 0, count: 4096)
-            var messageBytes: [UInt8] = []
+            let result = consumeClientMessages(clientFD, onMessage: onMessage)
+            if case let .failure(code) = result, isRunning {
+                NSLog("client 読み取り失敗: errno=%d", code)
+            }
+            close(clientFD)
+        }
+    }
 
-            while true {
-                let count = read(clientFD, &bytes, bytes.count)
-                if count > 0 {
-                    messageBytes.append(contentsOf: bytes[0..<count])
-                    continue
+    private func consumeClientMessages(_ clientFD: Int32, onMessage: @escaping @Sendable (Data) -> Void) -> ExactReadResult {
+        var hasProcessedFrame = false
+
+        while true {
+            switch readExact(from: clientFD, count: socketFrameHeaderSize) {
+            case .eof:
+                return .eof
+            case let .failure(code):
+                return .failure(code: code)
+            case let .partial(partialHeader):
+                if hasProcessedFrame {
+                    return .failure(code: EPROTO)
                 }
-                break
+
+                var legacyPayload = partialHeader
+                legacyPayload.append(contentsOf: readRemaining(from: clientFD))
+                if !legacyPayload.isEmpty {
+                    onMessage(Data(legacyPayload))
+                }
+                return .eof
+            case let .bytes(header):
+                let frameLength = decodeFrameLength(header)
+                guard frameLength > 0, frameLength <= socketMaxFramePayloadSize else {
+                    if hasProcessedFrame {
+                        return .failure(code: EPROTO)
+                    }
+
+                    var legacyPayload = header
+                    legacyPayload.append(contentsOf: readRemaining(from: clientFD))
+                    if !legacyPayload.isEmpty {
+                        onMessage(Data(legacyPayload))
+                    }
+                    return .eof
+                }
+
+                switch readExact(from: clientFD, count: frameLength) {
+                case let .bytes(payload):
+                    hasProcessedFrame = true
+                    onMessage(Data(payload))
+                case .eof, .partial:
+                    return .failure(code: EPROTO)
+                case let .failure(code):
+                    return .failure(code: code)
+                }
+            }
+        }
+    }
+
+    private func readExact(from fd: Int32, count: Int) -> ExactReadResult {
+        if count <= 0 {
+            return .bytes([])
+        }
+
+        var buffer = [UInt8](repeating: 0, count: count)
+        var offset = 0
+
+        while offset < count {
+            let readCount = buffer.withUnsafeMutableBytes { rawBuffer -> Int in
+                guard let baseAddress = rawBuffer.baseAddress else {
+                    return -1
+                }
+                return read(fd, baseAddress.advanced(by: offset), count - offset)
             }
 
-            close(clientFD)
-
-            guard !messageBytes.isEmpty else {
+            if readCount > 0 {
+                offset += readCount
                 continue
             }
 
-            onMessage(Data(messageBytes))
+            if readCount == 0 {
+                if offset == 0 {
+                    return .eof
+                }
+                return .partial(Array(buffer[0..<offset]))
+            }
+
+            if errno == EINTR {
+                continue
+            }
+            return .failure(code: errno)
         }
+
+        return .bytes(buffer)
+    }
+
+    private func readRemaining(from fd: Int32) -> [UInt8] {
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        var payload: [UInt8] = []
+
+        while true {
+            let readCount = read(fd, &buffer, buffer.count)
+            if readCount > 0 {
+                payload.append(contentsOf: buffer[0..<readCount])
+                continue
+            }
+
+            if readCount < 0 && errno == EINTR {
+                continue
+            }
+            break
+        }
+
+        return payload
+    }
+
+    private func decodeFrameLength(_ header: [UInt8]) -> Int {
+        guard header.count == socketFrameHeaderSize else {
+            return -1
+        }
+
+        let length = UInt32(header[0]) << 24 |
+            UInt32(header[1]) << 16 |
+            UInt32(header[2]) << 8 |
+            UInt32(header[3])
+        return Int(length)
     }
 }

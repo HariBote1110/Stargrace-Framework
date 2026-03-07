@@ -38,6 +38,16 @@ func ScrollView(children ...*Element) *Element {
 	}).Child(children...)
 }
 
+func LineChart(values []float64) *Element {
+	copied := append([]float64(nil), values...)
+	return &Element{
+		node: &schema.Node{
+			Kind:   schema.ComponentLine,
+			Values: copied,
+		},
+	}
+}
+
 func Text(value string) *Element {
 	return &Element{
 		node: &schema.Node{

@@ -75,3 +75,22 @@ func TestTextFieldCarriesPlaceholderAndValue(t *testing.T) {
 		t.Fatalf("unexpected action: %s", field.node.Action)
 	}
 }
+
+func TestLineChartCarriesValues(t *testing.T) {
+	chart := LineChart([]float64{10, 30, 20, 60})
+	if chart == nil || chart.node == nil {
+		t.Fatal("chart should not be nil")
+	}
+
+	if chart.node.Kind != schema.ComponentLine {
+		t.Fatalf("unexpected kind: %s", chart.node.Kind)
+	}
+
+	if len(chart.node.Values) != 4 {
+		t.Fatalf("unexpected values length: %d", len(chart.node.Values))
+	}
+
+	if chart.node.Values[3] != 60 {
+		t.Fatalf("unexpected last value: %v", chart.node.Values[3])
+	}
+}

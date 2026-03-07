@@ -50,17 +50,24 @@ make bundle-ipa
 4. 画面全体を縦スクロールして、`Notes` と `Event Log` まで到達できることを確認する。
 5. `TextField` のキーボード送信ラベルが `完了` になっていることを確認する。
 
-## リアルタイム更新最適化の確認
+## 折れ線グラフサンプルの確認
 
-1. 反映 FPS 上限を指定して起動する（例: 20fps）。
+1. linechart モードで開発起動する。
 
 ```bash
-STARGRACE_RENDER_MAX_FPS=20 make dev
+MODE=linechart MESSAGE="Task Manager Style Graph" make dev
 ```
 
-2. 高頻度更新を行う Controller（折れ線グラフ想定）で連続 render を送る。
-3. UI が固まらずに更新され、入力操作の応答性が維持されることを確認する。
-4. `STARGRACE_RENDER_MAX_FPS` を 60 などに変えて、反映の滑らかさと負荷のバランスを確認する。
+2. 画面の折れ線グラフが 1 秒ごとに更新されることを確認する。
+3. `最新値` 表示が同じ周期で変化することを確認する。
+4. 反映レート上限を確認したい場合は `STARGRACE_RENDER_MAX_FPS=20` を併用する。
+
+## 通信基盤更新の確認
+
+1. `MODE=counter make dev` で起動する。
+2. `TextField` でメモを追加し、`add_note` が従来通り反映されることを確認する。
+3. 連続で `+1` `-1` を実行し、操作遅延や送信失敗が増えていないことを確認する。
+4. `MODE=linechart make dev` へ切り替え、持続接続で連続更新が継続することを確認する。
 
 ## 補助確認
 

@@ -52,6 +52,9 @@ func (a *CounterApp) ApplyEvent(event schema.Event) bool {
 		return true
 	case ActionAddNote:
 		value := strings.TrimSpace(event.Value)
+		if value == "" && event.Payload != nil && event.Payload.String != nil {
+			value = strings.TrimSpace(*event.Payload.String)
+		}
 		if value == "" {
 			return false
 		}
