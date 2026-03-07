@@ -1,21 +1,20 @@
-# Task: Phase 4 `.app` バンドル配布基盤
+# Task: iOS 表示崩れ緩衝レイヤー
 
 ## 背景
 
-`project.md` の Phase 4 に進み、個人利用を前提とした `.app` バンドル生成導線を整備する。
+macOS 向け前提で組んだ SDUI レイアウトをそのまま iOS で表示すると、横方向の詰まりや縦方向の切れが発生しやすい。
+アプリ側で個別調整を強いるのではなく、Renderer 側で一定の自動緩衝を入れる。
 
 ## 目的
 
-* `make bundle-app` で配布可能な `.app` を生成できること。
-* `.app` 内の Renderer が同梱 Controller を自動起動できること。
-* `make run-app` で生成済みバンドルをそのまま起動できること。
-* `List` `ScrollView` `TextField` を Counter 画面に組み込み、双方向イベントで更新できること。
-* ネイティブメニューバーから Counter 操作と外観（システム/ライト/ダーク）切替ができること。
+* iOS のコンパクト幅で、崩れやすい `hstack` を安全側レイアウトへ自動フォールバックする。
+* iOS では画面全体をスクロール可能にし、縦方向オーバーフローで UI が欠けないようにする。
+* iOS で過密になりやすいメタ情報（ソケットパス表示）を抑制し、主要操作を優先表示する。
+* `list` `scrollview` `button` `textfield` の見た目と操作性を iOS 向けに調整する。
 
 ## 完了条件
 
-* `scripts/build_app.sh` が追加される。
-* `dist/Stargrace.app/Contents/MacOS/` に `StargraceRenderer` と `stargrace-controller` が配置される。
-* 環境変数未設定でも `.app` 起動時に Controller が検出される。
-* `TextField` の Enter 送信でメモが `List` に追加される。
-* `CommandMenu` から `+1/-1/Reset` と外観切替が機能する。
+* `renderer/Sources/StargraceRenderer/StargraceApp.swift` に iOS 緩衝ロジックが実装される。
+* iOS コンパクト幅で `hstack` が縦積みフォールバックされる。
+* iOS で `ScrollView` ラップされ、長い画面でも下部操作へ到達できる。
+* `swift build --package-path ./renderer` が成功する。

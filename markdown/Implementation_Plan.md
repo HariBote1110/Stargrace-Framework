@@ -1,34 +1,32 @@
-# Implementation Plan: Phase 4 `.app` バンドル配布基盤
+# Implementation Plan: iOS 表示崩れ緩衝レイヤー
 
 ## 1. スコープ
 
-* 対象: `.app` バンドル生成、同梱バイナリ起動、配布手順の定義、UI コンポーネント拡張、外観・メニューバー対応。
-* 非対象: notarization、Developer ID 証明書運用、差分レンダリング。
+* 対象: iOS 表示時のレイアウト崩れ緩衝、コンパクト幅の自動フォールバック、操作性を落とさない表示調整。
+* 非対象: スキーマ拡張、Controller 側 DSL 仕様変更、差分レンダリング最適化。
 
 ## 2. 実装方針
 
-### Go Controller
+### ContentView のプラットフォーム適応
 
-* 既存 Controller バイナリを `Contents/MacOS/stargrace-controller` に同梱する。
-* `event.value` を扱える Event Hub に拡張し、`add_note` で `TextField` 入力を状態へ反映する。
-* Counter 画面で `List` と `ScrollView` を使うためのデータを RenderDocument に含める。
+* iOS では `mainContent` 全体を `ScrollView` でラップし、縦方向で切れない構成にする。
+* macOS の `minWidth` `minHeight` 制約は維持し、既存デスクトップ表示は崩さない。
+* iOS コンパクト幅ではソケットパス表示を省略し、主要情報（状態・アクション）を優先する。
 
-### Swift Renderer
+### DynamicNodeView の自動緩衝
 
-* `STARGRACE_CONTROLLER_PATH` が未設定の場合でも、実行バイナリの隣にある `stargrace-controller` を検出して起動する。
-* `list` `scrollview` `textfield` を `Component Mapper` に追加する。
-* `CommandMenu` を追加し、`+1/-1/Reset` と外観切替を提供する。
-* `AppearanceMode` を保持し、システム/ライト/ダークを `preferredColorScheme` に反映する。
+* iOS コンパクト幅で `hstack` 子要素が多い場合は `vstack` に自動フォールバックする。
+* `list` と `scrollview` の高さレンジをコンパクト幅向けに縮小し、縦方向圧迫を抑える。
+* iOS コンパクト幅では `button` を `bordered` に落として横方向圧迫を軽減する。
+* `text` は縦方向の可読性を優先し、行折返しで欠けにくくする。
 
-### 実行補助
+### 入力体験
 
-* `scripts/build_app.sh` で release ビルド、Info.plist 生成、バンドル組み立て、ad-hoc 署名を一括実施する。
-* `Makefile` に `bundle-app` / `run-app` を追加し、配布確認を簡略化する。
+* `textfield` は iOS で `.submitLabel(.done)` を適用し、送信操作を明確化する。
 
 ## 3. 受け入れ検証
 
-* 生成検証: `make bundle-app`
-* 起動検証: `make run-app`
-* テスト検証: `go test ./...`
 * ビルド検証: `swift build --package-path ./renderer`
-* UI 検証: メモ入力で `List` が増えること、`Event Log` が `ScrollView` で表示されること、メニュー外観切替が反映されること。
+* テスト検証: `go test ./...`
+* UI 検証 (iOS): コンパクト幅で `hstack` が縦積みへフォールバックし、下部要素までスクロール到達できること。
+* UI 検証 (macOS): 既存 Counter 画面の見た目と操作（+1/-1/Reset、メモ追加）が維持されること。

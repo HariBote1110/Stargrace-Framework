@@ -503,17 +503,46 @@ final class RendererRuntime: ObservableObject {
 
 struct ContentView: View {
     @EnvironmentObject private var runtime: RendererRuntime
+#if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#endif
 
     var body: some View {
+        Group {
+#if os(iOS)
+            ScrollView {
+                mainContent
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .scrollDismissesKeyboard(.interactively)
+#else
+            mainContent
+                .frame(minWidth: 640, minHeight: 420)
+#endif
+        }
+        .onAppear {
+#if os(macOS)
+            NSApplication.shared.activate(ignoringOtherApps: true)
+#endif
+        }
+    }
+
+    private var mainContent: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Stargrace Renderer")
                 .font(.system(size: 24, weight: .bold))
             Text("Transport: \(runtime.transportModeName)")
                 .font(.system(size: 12, weight: .regular))
-            Text("Render Socket: \(runtime.socketPath)")
-                .font(.system(size: 12, weight: .regular))
-            Text("Event Socket: \(runtime.eventSocketPath)")
-                .font(.system(size: 12, weight: .regular))
+            if !isCompactLayout {
+                Text("Render Socket: \(runtime.socketPath)")
+                    .font(.system(size: 12, weight: .regular))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text("Event Socket: \(runtime.eventSocketPath)")
+                    .font(.system(size: 12, weight: .regular))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             Text(runtime.statusMessage)
                 .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(.secondary)
@@ -535,21 +564,29 @@ struct ContentView: View {
                         .font(.system(size: 18, weight: .regular))
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .padding(24)
-        .frame(minWidth: 640, minHeight: 420)
-        .onAppear {
+            .frame(maxWidth: .infinity, alignment: .topLeading)
 #if os(macOS)
-            NSApplication.shared.activate(ignoringOtherApps: true)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
 #endif
         }
+        .padding(isCompactLayout ? 16 : 24)
+    }
+
+    private var isCompactLayout: Bool {
+#if os(iOS)
+        horizontalSizeClass == .compact
+#else
+        false
+#endif
     }
 }
 
 struct DynamicNodeView: View {
     let node: ComponentNode
     let onAction: (String?, String?) -> Void
+#if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#endif
 
     var body: some View {
         renderNode(node)
@@ -564,38 +601,62 @@ struct DynamicNodeView: View {
                 }
             )
         case .hstack:
+            let children = node.children ?? []
+            if shouldUseVerticalFallback(for: children) {
+                return AnyView(
+                    VStack(alignment: .leading, spacing: node.spacing ?? 8) {
+                        renderChildren(children)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                )
+            }
             return AnyView(
                 HStack(alignment: .center, spacing: node.spacing ?? 8) {
-                    renderChildren(node.children ?? [])
+                    renderChildren(children)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             )
         case .list:
+            let children = node.children ?? []
+            let heights = listHeights
             return AnyView(
                 List {
-                    renderChildren(node.children ?? [])
+                    renderChildren(children)
                 }
-                .frame(minHeight: 140, maxHeight: 220)
+                .listStyle(.plain)
+                .frame(minHeight: heights.min, maxHeight: heights.max)
             )
         case .scrollview:
+            let children = node.children ?? []
+            let heights = scrollViewHeights
             return AnyView(
                 ScrollView {
                     VStack(alignment: .leading, spacing: node.spacing ?? 8) {
-                        renderChildren(node.children ?? [])
+                        renderChildren(children)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(minHeight: 120, maxHeight: 200)
+                .frame(minHeight: heights.min, maxHeight: heights.max)
             )
         case .text:
             return AnyView(
                 Text(node.text ?? "")
                     .font(.system(size: 16, weight: .regular))
+                    .fixedSize(horizontal: false, vertical: true)
             )
         case .textfield:
             return AnyView(
                 TextFieldNodeView(node: node, onAction: onAction)
             )
         case .button:
+            if isCompactLayout {
+                return AnyView(
+                    Button(node.text ?? "Button") {
+                        onAction(node.action, nil)
+                    }
+                    .buttonStyle(.bordered)
+                )
+            }
             return AnyView(
                 Button(node.text ?? "Button") {
                     onAction(node.action, nil)
@@ -610,6 +671,37 @@ struct DynamicNodeView: View {
         ForEach(Array(children.enumerated()), id: \.offset) { _, child in
             DynamicNodeView(node: child, onAction: onAction)
         }
+    }
+
+    private var isCompactLayout: Bool {
+#if os(iOS)
+        horizontalSizeClass == .compact
+#else
+        false
+#endif
+    }
+
+    private var listHeights: (min: CGFloat, max: CGFloat) {
+        if isCompactLayout {
+            return (112, 180)
+        }
+        return (140, 220)
+    }
+
+    private var scrollViewHeights: (min: CGFloat, max: CGFloat) {
+        if isCompactLayout {
+            return (100, 160)
+        }
+        return (120, 200)
+    }
+
+    private func shouldUseVerticalFallback(for children: [ComponentNode]) -> Bool {
+        guard isCompactLayout else {
+            return false
+        }
+
+        let buttonCount = children.filter { $0.kind == .button }.count
+        return children.count >= 3 || buttonCount >= 2
     }
 }
 
@@ -628,6 +720,9 @@ struct TextFieldNodeView: View {
     var body: some View {
         TextField(node.placeholder ?? "", text: $text)
             .textFieldStyle(.roundedBorder)
+#if os(iOS)
+            .submitLabel(.done)
+#endif
             .onSubmit {
                 onAction(node.action, text)
                 text = ""

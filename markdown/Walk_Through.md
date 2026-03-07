@@ -37,6 +37,19 @@ make run-app
 7. `Event Log` が `ScrollView` 内で更新されることを確認する。
 8. メニューバー `Stargrace` から `外観` を切り替え、ライト/ダーク表示が反映されることを確認する。
 
+## iOS 表示崩れ緩衝の確認
+
+1. iOS 向け IPA を生成する。
+
+```bash
+make bundle-ipa
+```
+
+2. 生成した `dist-ios/StargraceRenderer.ipa` を AltStore で再署名して端末へ入れる。
+3. iPhone 縦向き（コンパクト幅）で起動し、`Count` 行の操作群が横詰まりせず縦積みになることを確認する。
+4. 画面全体を縦スクロールして、`Notes` と `Event Log` まで到達できることを確認する。
+5. `TextField` のキーボード送信ラベルが `完了` になっていることを確認する。
+
 ## 補助確認
 
 署名を省略して生成する場合:

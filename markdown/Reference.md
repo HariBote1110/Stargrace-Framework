@@ -129,6 +129,16 @@ AltStore で再署名してインストールする前提。
 * `Reset`（`Cmd+0`）
 * 外観切替（`システム` `ライト` `ダーク`）
 
+### 6.4 iOS 表示崩れ緩衝
+
+`iOS` のコンパクト幅では、macOS 前提 UI の崩れを抑えるために Renderer 側で以下を自動適用する。
+
+* ルートビューを `ScrollView` ラップし、縦方向オーバーフローを吸収。
+* `hstack` は子要素が多い場合に `vstack` へフォールバック。
+* `list` / `scrollview` の高さレンジを縮小して画面圧迫を抑制。
+* ボタンスタイルを `bordered` へ切り替えて横方向圧迫を軽減。
+* `textfield` に `.submitLabel(.done)` を適用。
+
 ## 7. SDUI スキーマ
 
 * ワイヤ形式は binary plist（以下は論理構造の例）
