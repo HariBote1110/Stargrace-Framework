@@ -1,20 +1,19 @@
-# Task: iOS 表示崩れ緩衝レイヤー
+# Task: リアルタイム描画向け更新パイプライン最適化
 
 ## 背景
 
-macOS 向け前提で組んだ SDUI レイアウトをそのまま iOS で表示すると、横方向の詰まりや縦方向の切れが発生しやすい。
-アプリ側で個別調整を強いるのではなく、Renderer 側で一定の自動緩衝を入れる。
+リアルタイム更新される折れ線グラフ（タスクマネージャ風）の描画では、受信頻度が高くなる。
+現状の「受信ごと即時デコード・即時反映」ではメインスレッド負荷が増え、フレーム落ちの要因になりやすい。
 
 ## 目的
 
-* iOS のコンパクト幅で、崩れやすい `hstack` を安全側レイアウトへ自動フォールバックする。
-* iOS では画面全体をスクロール可能にし、縦方向オーバーフローで UI が欠けないようにする。
-* iOS で過密になりやすいメタ情報（ソケットパス表示）を抑制し、主要操作を優先表示する。
-* `list` `scrollview` `button` `textfield` の見た目と操作性を iOS 向けに調整する。
+* 受信ペイロードを最新状態へ集約し、過剰な再描画を抑える。
+* デコード処理をメインスレッド外へ逃がし、UI スレッド占有時間を短縮する。
+* 反映レート上限（FPS）を環境変数で調整できるようにする。
+* 通常 UI（counter 操作・入力）の体感を落とさずに動作させる。
 
 ## 完了条件
 
-* `renderer/Sources/StargraceRenderer/StargraceApp.swift` に iOS 緩衝ロジックが実装される。
-* iOS コンパクト幅で `hstack` が縦積みフォールバックされる。
-* iOS で `ScrollView` ラップされ、長い画面でも下部操作へ到達できる。
-* `swift build --package-path ./renderer` が成功する。
+* `renderer/Sources/StargraceRenderer/StargraceApp.swift` に更新集約と FPS 制御が実装される。
+* `STARGRACE_RENDER_MAX_FPS` で反映上限を変更できる。
+* `swift build --package-path ./renderer` と `go test ./...` が成功する。

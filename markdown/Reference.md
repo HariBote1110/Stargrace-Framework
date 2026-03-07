@@ -113,6 +113,8 @@ AltStore で再署名してインストールする前提。
   Controller 起動時メッセージ（default: `Stargrace Counter`）
 * `STARGRACE_RUNTIME_MODE`  
   `auto` / `socket` / `embedded`（default: `auto`、macOS は `socket`、iOS は `embedded`）
+* `STARGRACE_RENDER_MAX_FPS`  
+  render 反映上限 FPS（default: `30`、範囲: `1..120`）
 
 ### 6.2 Controller 自動検出ルール
 
@@ -138,6 +140,13 @@ AltStore で再署名してインストールする前提。
 * `list` / `scrollview` の高さレンジを縮小して画面圧迫を抑制。
 * ボタンスタイルを `bordered` へ切り替えて横方向圧迫を軽減。
 * `textfield` に `.submitLabel(.done)` を適用。
+
+### 6.5 リアルタイム更新向け最適化
+
+* 受信 payload は即時反映せず、最新 1 件へ集約（coalescing）して適用。
+* payload デコードはバックグラウンドタスクで実行し、MainActor 負荷を削減。
+* `STARGRACE_RENDER_MAX_FPS` を超える更新は次回 flush で最新値へ吸収。
+* render 受信時の `statusMessage` 更新を抑制し、不要な再描画トリガを減らす。
 
 ## 7. SDUI スキーマ
 

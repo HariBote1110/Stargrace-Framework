@@ -4,12 +4,12 @@ import SwiftUI
 import AppKit
 #endif
 
-struct RenderDocument: Codable {
+struct RenderDocument: Codable, Sendable {
     let type: String
     let root: ComponentNode?
 }
 
-enum ComponentKind: String, Codable {
+enum ComponentKind: String, Codable, Sendable {
     case vstack
     case hstack
     case list
@@ -19,7 +19,7 @@ enum ComponentKind: String, Codable {
     case button
 }
 
-struct ComponentNode: Codable {
+struct ComponentNode: Codable, Sendable {
     let kind: ComponentKind
     let id: String?
     let text: String?
@@ -30,7 +30,7 @@ struct ComponentNode: Codable {
     let children: [ComponentNode]?
 }
 
-struct EventMessage: Encodable {
+struct EventMessage: Encodable, Sendable {
     let type: String
     let action: String
     let value: String?
@@ -334,6 +334,27 @@ final class EmbeddedCounterController {
     }
 }
 
+private enum DecodedPayload: Sendable {
+    case render(RenderDocument)
+    case fallback(String?)
+}
+
+private enum RenderUpdateThrottle {
+    static let defaultMaxFPS = 30
+    static let maxAllowedFPS = 120
+
+    static func resolveMaxFPS(environment: [String: String]) -> Int {
+        guard let rawValue = environment["STARGRACE_RENDER_MAX_FPS"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawValue.isEmpty,
+              let parsedValue = Int(rawValue) else {
+            return defaultMaxFPS
+        }
+
+        return max(1, min(parsedValue, maxAllowedFPS))
+    }
+}
+
 @MainActor
 final class RendererRuntime: ObservableObject {
     @Published var socketPath: String
@@ -351,8 +372,12 @@ final class RendererRuntime: ObservableObject {
 #if os(macOS)
     private let bootstrapper: ControllerBootstrapper?
 #endif
+    private let renderMaxFPS: Int
     private var hasStarted = false
-    private let decoder = PropertyListDecoder()
+    private var pendingPayload: Data?
+    private var isPayloadFlushScheduled = false
+    private var lastRenderApplyUptimeNanoseconds: UInt64 = 0
+    private var hasReceivedRenderableDocument = false
 
     init() {
         let env = ProcessInfo.processInfo.environment
@@ -365,6 +390,7 @@ final class RendererRuntime: ObservableObject {
         eventSocketPath = configuredEventSocketPath
         transportMode = resolvedTransportMode
         transportModeName = resolvedTransportMode.title
+        renderMaxFPS = RenderUpdateThrottle.resolveMaxFPS(environment: env)
 
         switch resolvedTransportMode {
         case .socket:
@@ -400,7 +426,7 @@ final class RendererRuntime: ObservableObject {
             do {
                 try server.start { [weak self] incomingPayload in
                     Task { @MainActor in
-                        self?.applyIncomingPayload(incomingPayload)
+                        self?.enqueueIncomingPayload(incomingPayload)
                     }
                 }
                 statusMessage = "接続待機中(\(transportModeName)): \(socketPath)"
@@ -422,7 +448,7 @@ final class RendererRuntime: ObservableObject {
             do {
                 try embeddedController.start { [weak self] incomingPayload in
                     Task { @MainActor in
-                        self?.applyIncomingPayload(incomingPayload)
+                        self?.enqueueIncomingPayload(incomingPayload)
                     }
                 }
                 statusMessage = "埋め込み Controller を起動しました"
@@ -480,24 +506,93 @@ final class RendererRuntime: ObservableObject {
         }
     }
 
-    private func applyIncomingPayload(_ incomingPayload: Data) {
-        if let decoded = try? decoder.decode(RenderDocument.self, from: incomingPayload),
-           decoded.type == "render",
-           decoded.root != nil {
-            document = decoded
-            fallbackMessage = nil
-            statusMessage = "SDUI ドキュメントを受信しました"
+    private func enqueueIncomingPayload(_ incomingPayload: Data) {
+        pendingPayload = incomingPayload
+        schedulePayloadFlushIfNeeded()
+    }
+
+    private func schedulePayloadFlushIfNeeded() {
+        guard !isPayloadFlushScheduled else {
             return
         }
+        isPayloadFlushScheduled = true
 
-        fallbackMessage = String(data: incomingPayload, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        document = nil
-        if fallbackMessage?.isEmpty == false {
-            statusMessage = "プレーンテキストを受信しました"
-        } else {
-            statusMessage = "未対応フォーマットを受信しました"
+        let delayNanoseconds = computeFlushDelayNanoseconds()
+        Task { [weak self] in
+            if delayNanoseconds > 0 {
+                try? await Task.sleep(nanoseconds: delayNanoseconds)
+            }
+            await self?.flushPendingPayload()
         }
+    }
+
+    private func computeFlushDelayNanoseconds() -> UInt64 {
+        guard renderMaxFPS > 0 else {
+            return 0
+        }
+
+        let renderIntervalNanoseconds = UInt64(1_000_000_000 / renderMaxFPS)
+        let now = DispatchTime.now().uptimeNanoseconds
+        let nextAvailableTime = lastRenderApplyUptimeNanoseconds &+ renderIntervalNanoseconds
+        if now >= nextAvailableTime {
+            return 0
+        }
+        return nextAvailableTime - now
+    }
+
+    private func flushPendingPayload() async {
+        isPayloadFlushScheduled = false
+        guard let incomingPayload = pendingPayload else {
+            return
+        }
+        pendingPayload = nil
+
+        let decodedPayload = await RendererRuntime.decodeIncomingPayload(incomingPayload)
+        applyDecodedPayload(decodedPayload)
+
+        if case .render = decodedPayload {
+            lastRenderApplyUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
+        }
+
+        if pendingPayload != nil {
+            schedulePayloadFlushIfNeeded()
+        }
+    }
+
+    private func applyDecodedPayload(_ decodedPayload: DecodedPayload) {
+        switch decodedPayload {
+        case let .render(decodedDocument):
+            document = decodedDocument
+            fallbackMessage = nil
+            if !hasReceivedRenderableDocument {
+                statusMessage = "SDUI ドキュメントを受信しました"
+                hasReceivedRenderableDocument = true
+            }
+        case let .fallback(textMessage):
+            fallbackMessage = textMessage
+            document = nil
+            hasReceivedRenderableDocument = false
+            if textMessage?.isEmpty == false {
+                statusMessage = "プレーンテキストを受信しました"
+            } else {
+                statusMessage = "未対応フォーマットを受信しました"
+            }
+        }
+    }
+
+    nonisolated private static func decodeIncomingPayload(_ incomingPayload: Data) async -> DecodedPayload {
+        await Task.detached(priority: .userInitiated) {
+            let decoder = PropertyListDecoder()
+            if let decodedDocument = try? decoder.decode(RenderDocument.self, from: incomingPayload),
+               decodedDocument.type == "render",
+               decodedDocument.root != nil {
+                return DecodedPayload.render(decodedDocument)
+            }
+
+            let fallbackMessage = String(data: incomingPayload, encoding: .utf8)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return DecodedPayload.fallback(fallbackMessage)
+        }.value
     }
 }
 
