@@ -4,7 +4,7 @@
 
 * SDUI モードでは、Controller -> Renderer、Renderer -> Controller ともに **Binary Property List (binary plist)** を使用する。
 * 伝送は **4 byte length-prefix + payload** のフレーム方式を基本とする。
-* `counter` / `linechart` / `dashboard` では持続接続上で複数フレームを連続送信できる。
+* `counter` / `linechart` / `dashboard` / `workbench` では持続接続上で複数フレームを連続送信できる。
 * 後方互換のため、受信側は legacy 形式（接続ごと単発送信）も受理する。
 * `embedded` モードではプロセス間通信を使わず、同一プロセス内で同じ論理構造を扱う。
 * 下記は **論理構造** を示す（ワイヤ上は JSON ではない）。
@@ -68,13 +68,20 @@
 
 ### ノード共通
 
-* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button`
+* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button` / `navigationstack` / `screen` / `toggle` / `picker` / `slider` / `datepicker` / `asyncstate`
 * `id`: 任意の識別子
+* `title`: 画面タイトル（`screen`）
 * `spacing`: `vstack` / `hstack` で利用
 * `children`: `vstack` / `hstack` の子ノード配列
 * `text`: `text` の内容、`button` のラベル
 * `placeholder`: `textfield` のプレースホルダー
 * `value`: `textfield` の初期値
+* `bool`: `toggle` の真偽値
+* `number`: `slider` の現在値
+* `step`: `slider` の刻み
+* `date_value`: `datepicker` の値（`YYYY-MM-DD`）
+* `state`: `asyncstate` の状態（`idle` / `loading` / `success` / `error`）
+* `options`: `picker` の候補配列（`value` / `label`）
 * `action`: `button` の論理アクション名
 * `padding`: ノード外周余白（任意）
 * `alignment`: ノード配置（例: `leading` `centre` `trailing`）
@@ -119,7 +126,13 @@
 * `numbers`: 数値配列
 * `object`: 文字列辞書
 
+### Select option
+
+* `value`: 内部値
+* `label`: 表示名（省略時は `value`）
+
 ## 方針メモ
 
 * 低遅延化のため、テキスト JSON から binary plist へ移行済み。
+* Controller 側 patch はノード ID をキーに旧新 Render を比較して自動生成する。
 * 将来的には MessagePack または Protocol Buffers の導入余地を残す。

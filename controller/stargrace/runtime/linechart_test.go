@@ -149,7 +149,7 @@ func TestLineChartAppRenderPatchDocument(t *testing.T) {
 	if patch.Type != schema.MessageTypePatch {
 		t.Fatalf("unexpected patch type: %s", patch.Type)
 	}
-	if len(patch.Updates) != 2 {
+	if len(patch.Updates) < 2 {
 		t.Fatalf("unexpected updates length: %d", len(patch.Updates))
 	}
 

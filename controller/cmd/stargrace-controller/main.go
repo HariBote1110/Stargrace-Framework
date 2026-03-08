@@ -33,7 +33,7 @@ func main() {
 	socketPath := flag.String("socket", defaultSocketPath, "接続先の Unix Domain Socket パス")
 	eventSocketPath := flag.String("event-socket", defaultEventSocketPath, "イベント受信用 Unix Domain Socket パス")
 	message := flag.String("message", defaultMessage, "表示する本文またはタイトル")
-	mode := flag.String("mode", defaultMode, "送信モード: counter, linechart, dashboard, render, text")
+	mode := flag.String("mode", defaultMode, "送信モード: counter, linechart, dashboard, workbench, render, text")
 	retries := flag.Int("retries", 40, "接続リトライ回数")
 	retryInterval := flag.Duration("retry-interval", 250*time.Millisecond, "接続リトライ間隔")
 	flag.Parse()
@@ -67,6 +67,8 @@ func run(mode, socketPath, eventSocketPath, message string, retries int, retryIn
 		return runLineChartMode(socketPath, message, retries, retryInterval)
 	case "dashboard":
 		return runDashboardMode(socketPath, message, retries, retryInterval)
+	case "workbench":
+		return runWorkbenchMode(socketPath, eventSocketPath, message, retries, retryInterval)
 	default:
 		return fmt.Errorf("不明なモードです: %s", mode)
 	}
@@ -231,6 +233,33 @@ func runDashboardMode(socketPath, title string, retries int, retryInterval time.
 	}
 
 	return nil
+}
+
+func runWorkbenchMode(socketPath, eventSocketPath, title string, retries int, retryInterval time.Duration) error {
+	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
+	defer sender.Close()
+
+	app := runtime.NewWorkbenchApp(title)
+	if err := sender.SendDocument(app.RenderDocument()); err != nil {
+		return fmt.Errorf("workbench 初回レンダリング送信に失敗: %w", err)
+	}
+
+	log.Printf("workbench mode 起動: event_socket=%s", eventSocketPath)
+	return serveEvents(eventSocketPath, func(event schema.Event) error {
+		if !app.ApplyEvent(event) {
+			log.Printf("未対応アクションを受信しました: %s", event.Action)
+			return nil
+		}
+
+		patch := app.RenderPatchDocument()
+		if len(patch.Updates) == 0 {
+			return nil
+		}
+		if err := sender.SendPatch(patch); err != nil {
+			return fmt.Errorf("workbench 差分更新送信に失敗: %w", err)
+		}
+		return nil
+	})
 }
 
 func nextMetricValue(random *rand.Rand, current, min, max, maxDelta float64) float64 {

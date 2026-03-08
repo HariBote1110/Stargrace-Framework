@@ -27,6 +27,7 @@ type LineChartApp struct {
 	seriesOrder  []string
 	series       map[string]*lineSeriesState
 	thresholds   []schema.LineChartThreshold
+	lastDocument schema.Document
 }
 
 type lineSeriesState struct {
@@ -128,6 +129,12 @@ func (a *LineChartApp) Samples() []float64 {
 }
 
 func (a *LineChartApp) RenderDocument() schema.Document {
+	document := a.buildDocument()
+	a.lastDocument = cloneDocument(document)
+	return document
+}
+
+func (a *LineChartApp) buildDocument() schema.Document {
 	chart := ui.LineChartWithSeries(a.snapshotSeries()).
 		ID("line_chart").
 		ChartRange(a.minValue, a.maxValue).
@@ -145,29 +152,10 @@ func (a *LineChartApp) RenderDocument() schema.Document {
 }
 
 func (a *LineChartApp) RenderPatchDocument() schema.PatchDocument {
-	document := a.RenderDocument()
-	updates := make([]schema.NodePatch, 0, 2)
-
-	chartNode := findNodeByID(document.Root, "line_chart")
-	if chartNode != nil {
-		updates = append(updates, schema.NodePatch{
-			ID:   "line_chart",
-			Node: cloneNode(chartNode),
-		})
-	}
-
-	latestNode := findNodeByID(document.Root, "chart_latest")
-	if latestNode != nil {
-		updates = append(updates, schema.NodePatch{
-			ID:   "chart_latest",
-			Node: cloneNode(latestNode),
-		})
-	}
-
-	return schema.PatchDocument{
-		Type:    schema.MessageTypePatch,
-		Updates: updates,
-	}
+	nextDocument := a.buildDocument()
+	patch := BuildPatchDocument(a.lastDocument, nextDocument)
+	a.lastDocument = cloneDocument(nextDocument)
+	return patch
 }
 
 func (a *LineChartApp) renderLatestSummary() string {
@@ -249,92 +237,4 @@ func (a *LineChartApp) clampValue(value float64) float64 {
 		return a.maxValue
 	}
 	return value
-}
-
-func findNodeByID(root *schema.Node, targetID string) *schema.Node {
-	if root == nil || strings.TrimSpace(targetID) == "" {
-		return nil
-	}
-	if root.ID == targetID {
-		return root
-	}
-
-	for _, child := range root.Children {
-		found := findNodeByID(child, targetID)
-		if found != nil {
-			return found
-		}
-	}
-
-	return nil
-}
-
-func cloneNode(node *schema.Node) *schema.Node {
-	if node == nil {
-		return nil
-	}
-
-	cloned := &schema.Node{
-		Kind:        node.Kind,
-		ID:          node.ID,
-		Text:        node.Text,
-		Placeholder: node.Placeholder,
-		Value:       node.Value,
-		Values:      append([]float64(nil), node.Values...),
-		Alignment:   node.Alignment,
-		Font:        node.Font,
-		Colour:      node.Colour,
-		Unit:        node.Unit,
-		Series:      append([]schema.LineChartSeries(nil), node.Series...),
-		Thresholds:  append([]schema.LineChartThreshold(nil), node.Thresholds...),
-		Action:      node.Action,
-	}
-	if node.Padding != nil {
-		value := *node.Padding
-		cloned.Padding = &value
-	}
-	if node.Size != nil {
-		value := *node.Size
-		cloned.Size = &value
-	}
-	if node.Min != nil {
-		value := *node.Min
-		cloned.Min = &value
-	}
-	if node.Max != nil {
-		value := *node.Max
-		cloned.Max = &value
-	}
-	if node.Spacing != nil {
-		value := *node.Spacing
-		cloned.Spacing = &value
-	}
-	if len(node.Series) > 0 {
-		cloned.Series = make([]schema.LineChartSeries, 0, len(node.Series))
-		for _, series := range node.Series {
-			cloned.Series = append(cloned.Series, schema.LineChartSeries{
-				Name:   series.Name,
-				Values: append([]float64(nil), series.Values...),
-				Colour: series.Colour,
-			})
-		}
-	}
-	if len(node.Thresholds) > 0 {
-		cloned.Thresholds = make([]schema.LineChartThreshold, 0, len(node.Thresholds))
-		for _, threshold := range node.Thresholds {
-			cloned.Thresholds = append(cloned.Thresholds, schema.LineChartThreshold{
-				Value:  threshold.Value,
-				Label:  threshold.Label,
-				Colour: threshold.Colour,
-			})
-		}
-	}
-	if len(node.Children) > 0 {
-		cloned.Children = make([]*schema.Node, 0, len(node.Children))
-		for _, child := range node.Children {
-			cloned.Children = append(cloned.Children, cloneNode(child))
-		}
-	}
-
-	return cloned
 }

@@ -84,6 +84,78 @@ func Button(label string) *Element {
 	}
 }
 
+func NavigationStack(currentRoute string, screens ...*Element) *Element {
+	return (&Element{
+		node: &schema.Node{
+			Kind:  schema.ComponentNavigationStack,
+			Value: currentRoute,
+		},
+	}).Child(screens...)
+}
+
+func Screen(route, title string, children ...*Element) *Element {
+	return (&Element{
+		node: &schema.Node{
+			Kind:  schema.ComponentScreen,
+			ID:    route,
+			Title: title,
+		},
+	}).Child(children...)
+}
+
+func Toggle(label string, checked bool) *Element {
+	return &Element{
+		node: &schema.Node{
+			Kind: schema.ComponentToggle,
+			Text: label,
+			Bool: boolPtr(checked),
+		},
+	}
+}
+
+func Picker(label, selected string, options []schema.SelectOption) *Element {
+	return &Element{
+		node: &schema.Node{
+			Kind:    schema.ComponentPicker,
+			Text:    label,
+			Value:   selected,
+			Options: copySelectOptions(options),
+		},
+	}
+}
+
+func Slider(value, min, max, step float64) *Element {
+	return &Element{
+		node: &schema.Node{
+			Kind:   schema.ComponentSlider,
+			Number: numberPtr(value),
+			Min:    numberPtr(min),
+			Max:    numberPtr(max),
+			Step:   numberPtr(step),
+		},
+	}
+}
+
+func DatePicker(label, value string) *Element {
+	return &Element{
+		node: &schema.Node{
+			Kind:      schema.ComponentDatePicker,
+			Text:      label,
+			DateValue: value,
+		},
+	}
+}
+
+func AsyncState(state, message string) *Element {
+	return &Element{
+		node: &schema.Node{
+			Kind:  schema.ComponentAsyncState,
+			State: state,
+			Text:  message,
+		},
+	}
+}
+
 func (e *Element) ID(value string) *Element {
 	e.node.ID = value
 	return e
@@ -94,6 +166,11 @@ func (e *Element) Action(value string) *Element {
 	return e
 }
 
+func (e *Element) Title(value string) *Element {
+	e.node.Title = value
+	return e
+}
+
 func (e *Element) Placeholder(value string) *Element {
 	e.node.Placeholder = value
 	return e
@@ -101,6 +178,36 @@ func (e *Element) Placeholder(value string) *Element {
 
 func (e *Element) Value(value string) *Element {
 	e.node.Value = value
+	return e
+}
+
+func (e *Element) Bool(value bool) *Element {
+	e.node.Bool = boolPtr(value)
+	return e
+}
+
+func (e *Element) Number(value float64) *Element {
+	e.node.Number = numberPtr(value)
+	return e
+}
+
+func (e *Element) Step(value float64) *Element {
+	e.node.Step = numberPtr(value)
+	return e
+}
+
+func (e *Element) DateValue(value string) *Element {
+	e.node.DateValue = value
+	return e
+}
+
+func (e *Element) State(value string) *Element {
+	e.node.State = value
+	return e
+}
+
+func (e *Element) Options(values []schema.SelectOption) *Element {
+	e.node.Options = copySelectOptions(values)
 	return e
 }
 
@@ -220,4 +327,29 @@ func copyLineChartThresholds(thresholds []schema.LineChartThreshold) []schema.Li
 		})
 	}
 	return copied
+}
+
+func copySelectOptions(options []schema.SelectOption) []schema.SelectOption {
+	if len(options) == 0 {
+		return nil
+	}
+
+	copied := make([]schema.SelectOption, 0, len(options))
+	for _, option := range options {
+		copied = append(copied, schema.SelectOption{
+			Value: option.Value,
+			Label: option.Label,
+		})
+	}
+	return copied
+}
+
+func boolPtr(value bool) *bool {
+	copied := value
+	return &copied
+}
+
+func numberPtr(value float64) *float64 {
+	copied := value
+	return &copied
 }

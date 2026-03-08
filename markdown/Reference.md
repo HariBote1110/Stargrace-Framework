@@ -74,9 +74,9 @@ AltStore で再署名してインストールする前提。
 * `--event-socket` (default: `/tmp/stargrace-events.sock`)  
   Event 受信待受 UDS
 * `--message` (default: `Stargrace Counter`)  
-  `text`/`render`/`counter`/`linechart`/`dashboard` モードで利用する表示文字列
+  `text`/`render`/`counter`/`linechart`/`dashboard`/`workbench` モードで利用する表示文字列
 * `--mode` (default: `counter`)  
-  `counter` / `interactive` / `linechart` / `dashboard` / `render` / `sdui` / `text`
+  `counter` / `interactive` / `linechart` / `dashboard` / `workbench` / `render` / `sdui` / `text`
 * `--retries` (default: `40`)  
   Render ソケット接続のリトライ回数
 * `--retry-interval` (default: `250ms`)  
@@ -87,8 +87,9 @@ AltStore で再署名してインストールする前提。
 * `text`: `--message` のプレーンテキストを送信
 * `render` / `sdui`: 固定レイアウトの Render ドキュメントを binary plist で送信
 * `counter` / `interactive`: Counter 状態を保持し、イベント受信ごとに再レンダリング
-* `linechart`: 初回は全体 `render`、以後は `patch` で更新ノードのみ再送
-* `dashboard`: 初回は全体 `render`、以後は `patch` で dashboard ノードのみ再送
+* `linechart`: 初回は全体 `render`、以後は自動差分生成された `patch` を再送
+* `dashboard`: 初回は全体 `render`、以後は自動差分生成された `patch` を再送
+* `workbench`: 画面遷移・入力拡張・非同期状態を持つ統合サンプル
 
 ### 5.3 イベント受信仕様
 
@@ -153,8 +154,14 @@ AltStore で再署名してインストールする前提。
 * render 受信時の `statusMessage` 更新を抑制し、不要な再描画トリガを減らす。
 * Render ソケット受信は framed / legacy の両方式に対応。
 * Event 送信は持続接続 + framed 方式で送信し、失敗時は再接続して再送する。
-* linechart は初回以降に `patch`（ノード単位）更新を使用する。
-* Controller 側は共通ユーティリティ（履歴バッファ、定期ループ、単位フォーマット）を利用する。
+* linechart / dashboard / workbench は初回以降に自動差分 `patch` 更新を使用する。
+* Controller 側は共通ユーティリティ（履歴バッファ、定期ループ、単位フォーマット、差分生成）を利用する。
+
+### 6.7 インスペクター
+
+* Renderer 画面の `Inspector` ボタンから確認可能。
+* 直近受信 payload の種別サマリ（render / patch / fallback）を保持。
+* 送信イベント履歴と、最終 payload の hex dump を表示。
 
 ### 6.6 ノード見た目プロパティ標準化
 
@@ -244,11 +251,18 @@ AltStore で再署名してインストールする前提。
 
 #### Node 共通
 
-* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button`
+* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button` / `navigationstack` / `screen` / `toggle` / `picker` / `slider` / `datepicker` / `asyncstate`
 * `id`: 任意識別子
+* `title`: 画面タイトル（`screen`）
 * `text`: `text` 本文、`button` ラベル
 * `placeholder`: `textfield` プレースホルダー
 * `value`: `textfield` 初期値
+* `bool`: `toggle` の真偽値
+* `number`: `slider` の現在値
+* `step`: `slider` の刻み
+* `date_value`: `datepicker` の日付（`YYYY-MM-DD`）
+* `state`: `asyncstate` の状態（`idle`/`loading`/`success`/`error`）
+* `options`: `picker` の候補配列（`value`/`label`）
 * `action`: `button` や `textfield` Submit 時のアクション名
 * `spacing`: `vstack` / `hstack` の間隔
 * `children`: コンテナノードの子要素
@@ -291,6 +305,13 @@ AltStore で再署名してインストールする前提。
 * `ScrollView(children ...*Element) *Element`
 * `LineChart(values []float64) *Element`
 * `LineChartWithSeries(series []schema.LineChartSeries) *Element`
+* `NavigationStack(currentRoute string, screens ...*Element) *Element`
+* `Screen(route, title string, children ...*Element) *Element`
+* `Toggle(label string, checked bool) *Element`
+* `Picker(label, selected string, options []schema.SelectOption) *Element`
+* `Slider(value, min, max, step float64) *Element`
+* `DatePicker(label, value string) *Element`
+* `AsyncState(state, message string) *Element`
 * `MetricCard(data MetricCardData) *Element`
 * `KeyValueList(items []KeyValueItem) *Element`
 * `ProcessList(items []ProcessItem) *Element`
@@ -303,8 +324,15 @@ AltStore で再署名してインストールする前提。
 
 * `(*Element).ID(value string) *Element`
 * `(*Element).Action(value string) *Element`
+* `(*Element).Title(value string) *Element`
 * `(*Element).Placeholder(value string) *Element`
 * `(*Element).Value(value string) *Element`
+* `(*Element).Bool(value bool) *Element`
+* `(*Element).Number(value float64) *Element`
+* `(*Element).Step(value float64) *Element`
+* `(*Element).DateValue(value string) *Element`
+* `(*Element).State(value string) *Element`
+* `(*Element).Options(values []schema.SelectOption) *Element`
 * `(*Element).Spacing(value float64) *Element`
 * `(*Element).Padding(value float64) *Element`
 * `(*Element).Alignment(value string) *Element`
@@ -362,7 +390,7 @@ doc := ui.Document(root)
 
 * 初回に全体 `render` を送信
 * 1 秒ごとに CPU/Memory の 2 系列値を更新
-* `line_chart` と `chart_latest` の 2 ノードを `patch` 更新
+* 自動差分で変更ノードのみ `patch` 更新
 * `min/max/unit/series/thresholds` は差分ノード内に含めて送信
 
 内部実装:
@@ -377,10 +405,19 @@ doc := ui.Document(root)
 
 * 初回に全体 `render` を送信
 * 1 秒ごとにメトリクスとプロセス情報を更新
-* `metric_cards` `dashboard_summary` `process_list` を `patch` 更新
+* 自動差分で変更ノードのみ `patch` 更新
 * 標準コンポーネント `MetricCard` `KeyValueList` `ProcessList` を利用
 
-## 12. `.app` バンドル構成
+## 12. Workbench サンプル仕様
+
+`--mode workbench` が提供する挙動:
+
+* `home` / `settings` / `jobs` の画面遷移を `navigationstack` で切替
+* `settings` で `toggle` / `picker` / `slider` / `datepicker` を操作
+* `jobs` で `asyncstate` を `idle/loading/success/error` へ遷移
+* 入力イベントは typed payload（`bool` / `number` / `string`）を送信
+
+## 13. `.app` バンドル構成
 
 `make bundle-app` 実行時の出力:
 
@@ -395,17 +432,17 @@ dist/
       Resources/
 ```
 
-### 12.1 `scripts/build_app.sh` オプション
+### 13.1 `scripts/build_app.sh` オプション
 
 * `--app-name NAME`
 * `--bundle-id ID`
 * `--output-dir DIR`
 * `--no-sign`（ad-hoc 署名をスキップ）
 
-## 13. 既知の制約（Phase 4）
+## 14. 既知の制約（Phase 4+）
 
 * シリアライズ方式は binary plist 固定（MessagePack / Protocol Buffers 未導入）
-* 差分更新はノード置換ベースで、細粒度の挿入/削除最適化は未実装
+* 差分更新はノード ID ベース比較で、順序変化に対する最適化は限定的
 * notarization / Developer ID 署名は未対応
-* スキーマ上のコンポーネントは基本セット（`vstack` `hstack` `list` `scrollview` `linechart` `text` `textfield` `button`）のみ
+* インスペクターは開発用途であり、永続保存やフィルタリングは未対応
 * iOS / iPadOS は埋め込み Controller 前提で、Renderer からの外部プロセス起動は対象外

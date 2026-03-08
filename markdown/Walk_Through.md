@@ -86,6 +86,25 @@ MODE=dashboard MESSAGE="Stargrace Dashboard" make dev
 4. `Processes` が `ProcessList` 表示で更新されることを確認する。
 5. 初回表示後に `metric_cards` `dashboard_summary` `process_list` が差分更新されることを確認する。
 
+## Workbench 機能統合の確認
+
+1. workbench モードで開発起動する。
+
+```bash
+MODE=workbench MESSAGE=\"Stargrace Workbench\" make dev
+```
+
+2. `Home` `Settings` `Jobs` を切り替え、画面遷移が反映されることを確認する。
+3. `Settings` で `Toggle` `Picker` `Slider` `DatePicker` を操作し、要約表示が更新されることを確認する。
+4. `Jobs` で `開始` `失敗` `成功` を押し、`asyncstate` が `loading` / `error` / `success` に遷移することを確認する。
+
+## インスペクターの確認
+
+1. Renderer 画面上の `Inspector` ボタンを押す。
+2. `受信履歴` に `render` / `patch` の履歴が積まれることを確認する。
+3. `送信イベント履歴` に入力操作イベントが表示されることを確認する。
+4. `最終 payload dump` に受信 payload の hex 表示が出ることを確認する。
+
 ## 補助確認
 
 署名を省略して生成する場合:

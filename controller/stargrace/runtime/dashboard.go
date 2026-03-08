@@ -18,6 +18,7 @@ type DashboardApp struct {
 	networkIn  float64
 	networkOut float64
 	processes  []dashboardProcess
+	lastDoc    schema.Document
 }
 
 type dashboardProcess struct {
@@ -73,6 +74,12 @@ func (a *DashboardApp) Update(random *rand.Rand) {
 }
 
 func (a *DashboardApp) RenderDocument() schema.Document {
+	document := a.buildDocument()
+	a.lastDoc = cloneDocument(document)
+	return document
+}
+
+func (a *DashboardApp) buildDocument() schema.Document {
 	return ui.Document(
 		ui.ScrollView(
 			ui.VStack(
@@ -113,26 +120,10 @@ func (a *DashboardApp) RenderDocument() schema.Document {
 }
 
 func (a *DashboardApp) RenderPatchDocument() schema.PatchDocument {
-	document := a.RenderDocument()
-	ids := []string{"metric_cards", "dashboard_summary", "process_list"}
-	updates := make([]schema.NodePatch, 0, len(ids))
-
-	for _, id := range ids {
-		node := findNodeByID(document.Root, id)
-		if node == nil {
-			continue
-		}
-
-		updates = append(updates, schema.NodePatch{
-			ID:   id,
-			Node: cloneNode(node),
-		})
-	}
-
-	return schema.PatchDocument{
-		Type:    schema.MessageTypePatch,
-		Updates: updates,
-	}
+	nextDocument := a.buildDocument()
+	patch := BuildPatchDocument(a.lastDoc, nextDocument)
+	a.lastDoc = cloneDocument(nextDocument)
+	return patch
 }
 
 func (a *DashboardApp) buildSummaryItems() []ui.KeyValueItem {

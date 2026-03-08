@@ -32,8 +32,16 @@ func TestDashboardAppRenderPatchDocument(t *testing.T) {
 	if patch.Type != schema.MessageTypePatch {
 		t.Fatalf("unexpected patch type: %s", patch.Type)
 	}
-	if len(patch.Updates) != 3 {
+	if len(patch.Updates) < 3 {
 		t.Fatalf("unexpected updates length: %d", len(patch.Updates))
+	}
+
+	seen := map[string]bool{}
+	for _, update := range patch.Updates {
+		seen[update.ID] = true
+	}
+	if !seen["metric_cards"] || !seen["dashboard_summary"] || !seen["process_list"] {
+		t.Fatalf("required updates missing: %+v", seen)
 	}
 }
 

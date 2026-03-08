@@ -177,3 +177,77 @@ func TestNodeStyleProperties(t *testing.T) {
 		t.Fatalf("unexpected size: %+v", label.node.Size)
 	}
 }
+
+func TestNavigationStackBuildsScreenChildren(t *testing.T) {
+	root := NavigationStack("home",
+		Screen("home", "Home", Text("Welcome")),
+		Screen("settings", "Settings", Text("Config")),
+	).ID("root").Action("navigate")
+
+	document := Document(root)
+	if document.Root == nil {
+		t.Fatal("root should not be nil")
+	}
+	if document.Root.Kind != schema.ComponentNavigationStack {
+		t.Fatalf("unexpected kind: %s", document.Root.Kind)
+	}
+	if document.Root.Value != "home" {
+		t.Fatalf("unexpected current route: %s", document.Root.Value)
+	}
+	if document.Root.Action != "navigate" {
+		t.Fatalf("unexpected action: %s", document.Root.Action)
+	}
+	if len(document.Root.Children) != 2 {
+		t.Fatalf("unexpected screen length: %d", len(document.Root.Children))
+	}
+	if document.Root.Children[1].Kind != schema.ComponentScreen {
+		t.Fatalf("unexpected screen kind: %s", document.Root.Children[1].Kind)
+	}
+	if document.Root.Children[1].Title != "Settings" {
+		t.Fatalf("unexpected screen title: %s", document.Root.Children[1].Title)
+	}
+}
+
+func TestInputNodesCarryTypedValues(t *testing.T) {
+	toggle := Toggle("通知", true).Action("set_notifications")
+	if toggle.node.Bool == nil || !*toggle.node.Bool {
+		t.Fatalf("unexpected toggle bool: %+v", toggle.node.Bool)
+	}
+
+	picker := Picker("Theme", "system", []schema.SelectOption{
+		{Value: "system", Label: "System"},
+		{Value: "light", Label: "Light"},
+	}).Action("set_theme")
+	if picker.node.Kind != schema.ComponentPicker {
+		t.Fatalf("unexpected picker kind: %s", picker.node.Kind)
+	}
+	if len(picker.node.Options) != 2 {
+		t.Fatalf("unexpected picker options length: %d", len(picker.node.Options))
+	}
+
+	slider := Slider(1.2, 0.8, 1.8, 0.1).Action("set_scale")
+	if slider.node.Number == nil || *slider.node.Number != 1.2 {
+		t.Fatalf("unexpected slider number: %+v", slider.node.Number)
+	}
+	if slider.node.Step == nil || *slider.node.Step != 0.1 {
+		t.Fatalf("unexpected slider step: %+v", slider.node.Step)
+	}
+
+	date := DatePicker("締切", "2026-03-08").Action("set_due_date")
+	if date.node.DateValue != "2026-03-08" {
+		t.Fatalf("unexpected date value: %s", date.node.DateValue)
+	}
+}
+
+func TestAsyncStateNodeCarriesState(t *testing.T) {
+	node := AsyncState("loading", "ジョブを処理中").Action("retry_job")
+	if node.node.Kind != schema.ComponentAsyncState {
+		t.Fatalf("unexpected kind: %s", node.node.Kind)
+	}
+	if node.node.State != "loading" {
+		t.Fatalf("unexpected state: %s", node.node.State)
+	}
+	if node.node.Text != "ジョブを処理中" {
+		t.Fatalf("unexpected text: %s", node.node.Text)
+	}
+}

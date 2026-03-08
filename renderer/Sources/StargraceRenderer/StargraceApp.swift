@@ -28,14 +28,33 @@ enum ComponentKind: String, Codable, Sendable {
     case text
     case textfield
     case button
+    case navigationstack
+    case screen
+    case toggle
+    case picker
+    case slider
+    case datepicker
+    case asyncstate
+}
+
+struct SelectOption: Codable, Sendable {
+    let value: String
+    let label: String?
 }
 
 struct ComponentNode: Codable, Sendable {
     let kind: ComponentKind
     let id: String?
+    let title: String?
     let text: String?
     let placeholder: String?
     let value: String?
+    let bool: Bool?
+    let number: Double?
+    let step: Double?
+    let dateValue: String?
+    let state: String?
+    let options: [SelectOption]?
     let values: [Double]?
     let min: Double?
     let max: Double?
@@ -51,12 +70,48 @@ struct ComponentNode: Codable, Sendable {
     let colour: String?
     let size: Double?
 
+    private enum CodingKeys: String, CodingKey {
+        case kind
+        case id
+        case title
+        case text
+        case placeholder
+        case value
+        case bool
+        case number
+        case step
+        case dateValue = "date_value"
+        case state
+        case options
+        case values
+        case min
+        case max
+        case unit
+        case series
+        case thresholds
+        case action
+        case spacing
+        case children
+        case padding
+        case alignment
+        case font
+        case colour
+        case size
+    }
+
     init(
         kind: ComponentKind,
         id: String? = nil,
+        title: String? = nil,
         text: String? = nil,
         placeholder: String? = nil,
         value: String? = nil,
+        bool: Bool? = nil,
+        number: Double? = nil,
+        step: Double? = nil,
+        dateValue: String? = nil,
+        state: String? = nil,
+        options: [SelectOption]? = nil,
         values: [Double]? = nil,
         min: Double? = nil,
         max: Double? = nil,
@@ -74,9 +129,16 @@ struct ComponentNode: Codable, Sendable {
     ) {
         self.kind = kind
         self.id = id
+        self.title = title
         self.text = text
         self.placeholder = placeholder
         self.value = value
+        self.bool = bool
+        self.number = number
+        self.step = step
+        self.dateValue = dateValue
+        self.state = state
+        self.options = options
         self.values = values
         self.min = min
         self.max = max
@@ -487,6 +549,9 @@ final class RendererRuntime: ObservableObject {
     @Published var fallbackMessage: String?
     @Published var document: RenderDocument?
     @Published var lastAction: String?
+    @Published var inspectorIncomingHistory: [String] = []
+    @Published var inspectorEventHistory: [String] = []
+    @Published var inspectorLastPayloadDump: String = ""
 
     private let transportMode: RuntimeTransportMode
     private let server: UnixSocketServer?
@@ -581,7 +646,7 @@ final class RendererRuntime: ObservableObject {
         }
     }
 
-    func handleAction(_ action: String?, value: String? = nil) {
+    func handleAction(_ action: String?, value: String? = nil, payload: EventPayload? = nil) {
         guard let action, !action.isEmpty else {
             lastAction = "Button タップ (action 未定義)"
             return
@@ -596,12 +661,13 @@ final class RendererRuntime: ObservableObject {
             }
 
             do {
-                try eventForwarder.sendAction(action, value: value)
+                try eventForwarder.sendAction(action, value: value, payload: payload)
                 if let value, !value.isEmpty {
                     lastAction = "イベント送信: \(action) [\(value)]"
                 } else {
                     lastAction = "イベント送信: \(action)"
                 }
+                appendInspectorEvent(lastAction ?? action)
                 statusMessage = "イベントを送信しました"
             } catch {
                 lastAction = "イベント送信失敗: \(action)"
@@ -622,6 +688,7 @@ final class RendererRuntime: ObservableObject {
                 } else {
                     lastAction = "イベント適用: \(action)"
                 }
+                appendInspectorEvent(lastAction ?? action)
                 statusMessage = "埋め込み Controller を更新しました"
             } catch {
                 statusMessage = "イベント適用に失敗: \(error.localizedDescription)"
@@ -671,6 +738,7 @@ final class RendererRuntime: ObservableObject {
         pendingPayload = nil
 
         let decodedPayload = await RendererRuntime.decodeIncomingPayload(incomingPayload)
+        recordIncomingPayload(payload: incomingPayload, decodedPayload: decodedPayload)
         applyDecodedPayload(decodedPayload)
 
         if case .render = decodedPayload {
@@ -682,6 +750,37 @@ final class RendererRuntime: ObservableObject {
         if pendingPayload != nil {
             schedulePayloadFlushIfNeeded()
         }
+    }
+
+    private func appendInspectorIncoming(_ entry: String) {
+        inspectorIncomingHistory.insert(entry, at: 0)
+        let maxHistory = 30
+        if inspectorIncomingHistory.count > maxHistory {
+            inspectorIncomingHistory = Array(inspectorIncomingHistory.prefix(maxHistory))
+        }
+    }
+
+    private func appendInspectorEvent(_ entry: String) {
+        inspectorEventHistory.insert(entry, at: 0)
+        let maxHistory = 30
+        if inspectorEventHistory.count > maxHistory {
+            inspectorEventHistory = Array(inspectorEventHistory.prefix(maxHistory))
+        }
+    }
+
+    private func recordIncomingPayload(payload: Data, decodedPayload: DecodedPayload) {
+        switch decodedPayload {
+        case let .render(document):
+            let rootKind = document.root?.kind.rawValue ?? "nil"
+            appendInspectorIncoming("render root=\(rootKind)")
+        case let .patch(document):
+            appendInspectorIncoming("patch updates=\(document.updates.count)")
+        case let .fallback(text):
+            let fallbackLength = text?.count ?? 0
+            appendInspectorIncoming("fallback length=\(fallbackLength)")
+        }
+
+        inspectorLastPayloadDump = RendererRuntime.makePayloadDump(payload)
     }
 
     private func applyDecodedPayload(_ decodedPayload: DecodedPayload) {
@@ -738,6 +837,19 @@ final class RendererRuntime: ObservableObject {
         }.value
     }
 
+    nonisolated private static func makePayloadDump(_ payload: Data) -> String {
+        if payload.isEmpty {
+            return "(empty)"
+        }
+
+        let bytes = payload.prefix(96)
+        let hex = bytes.map { String(format: "%02x", $0) }.joined(separator: " ")
+        if payload.count > 96 {
+            return "\(hex) ..."
+        }
+        return hex
+    }
+
     nonisolated private static func applyPatch(_ patch: RenderPatchDocument, to document: RenderDocument) -> RenderDocument? {
         guard let root = document.root else {
             return nil
@@ -782,9 +894,16 @@ final class RendererRuntime: ObservableObject {
         ComponentNode(
             kind: node.kind,
             id: id ?? node.id,
+            title: node.title,
             text: node.text,
             placeholder: node.placeholder,
             value: node.value,
+            bool: node.bool,
+            number: node.number,
+            step: node.step,
+            dateValue: node.dateValue,
+            state: node.state,
+            options: node.options,
             values: node.values,
             min: node.min,
             max: node.max,
@@ -808,6 +927,7 @@ struct ContentView: View {
 #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
+    @State private var isInspectorPresented = false
 
     var body: some View {
         Group {
@@ -826,6 +946,10 @@ struct ContentView: View {
 #if os(macOS)
             NSApplication.shared.activate(ignoringOtherApps: true)
 #endif
+        }
+        .sheet(isPresented: $isInspectorPresented) {
+            InspectorView()
+                .environmentObject(runtime)
         }
     }
 
@@ -848,6 +972,10 @@ struct ContentView: View {
             Text(runtime.statusMessage)
                 .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(.secondary)
+            Button("Inspector") {
+                isInspectorPresented = true
+            }
+            .buttonStyle(.bordered)
             if let lastAction = runtime.lastAction {
                 Text(lastAction)
                     .font(.system(size: 12, weight: .regular))
@@ -883,9 +1011,285 @@ struct ContentView: View {
     }
 }
 
+struct InspectorView: View {
+    @EnvironmentObject private var runtime: RendererRuntime
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Stargrace Inspector")
+                .font(.system(size: 20, weight: .bold))
+
+            Text("受信履歴")
+                .font(.system(size: 13, weight: .medium))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(runtime.inspectorIncomingHistory.enumerated()), id: \.offset) { _, entry in
+                        Text(entry)
+                            .font(.system(size: 12))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .frame(minHeight: 90, maxHeight: 140)
+
+            Text("送信イベント履歴")
+                .font(.system(size: 13, weight: .medium))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(runtime.inspectorEventHistory.enumerated()), id: \.offset) { _, entry in
+                        Text(entry)
+                            .font(.system(size: 12))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .frame(minHeight: 90, maxHeight: 140)
+
+            Text("最終 payload dump")
+                .font(.system(size: 13, weight: .medium))
+            Text(runtime.inspectorLastPayloadDump)
+                .font(.system(size: 11, weight: .regular, design: .monospaced))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(8)
+                .background(Color.secondary.opacity(0.1))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+
+            Spacer()
+        }
+        .padding(16)
+        .frame(minWidth: 420, minHeight: 520)
+    }
+}
+
+struct NavigationStackNodeView: View {
+    let node: ComponentNode
+    let onAction: (String?, String?, EventPayload?) -> Void
+
+    @State private var selectedRoute: String
+
+    init(node: ComponentNode, onAction: @escaping (String?, String?, EventPayload?) -> Void) {
+        self.node = node
+        self.onAction = onAction
+        let screenNodes = (node.children ?? []).filter { $0.kind == .screen }
+        let initialRoute = node.value ?? screenNodes.first?.id ?? ""
+        _selectedRoute = State(initialValue: initialRoute)
+    }
+
+    var body: some View {
+        let screens = (node.children ?? []).filter { $0.kind == .screen }
+        return VStack(alignment: .leading, spacing: 10) {
+            if screens.count > 1 {
+                Picker("Screen", selection: $selectedRoute) {
+                    ForEach(Array(screens.enumerated()), id: \.offset) { index, screen in
+                        let route = routeID(for: screen, index: index)
+                        Text(screen.title ?? route).tag(route)
+                    }
+                }
+                .pickerStyle(.segmented)
+            }
+
+            if let screen = selectedScreen(from: screens) {
+                DynamicNodeView(node: screen, onAction: onAction)
+            } else {
+                Text("表示する画面がありません")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear {
+            if let route = node.value, !route.isEmpty {
+                selectedRoute = route
+            }
+        }
+        .onChange(of: selectedRoute) { route in
+            onAction(node.action, route, EventPayload(string: route))
+        }
+    }
+
+    private func selectedScreen(from screens: [ComponentNode]) -> ComponentNode? {
+        if let matched = screens.first(where: { $0.id == selectedRoute }) {
+            return matched
+        }
+        return screens.first
+    }
+
+    private func routeID(for screen: ComponentNode, index: Int) -> String {
+        if let route = screen.id, !route.isEmpty {
+            return route
+        }
+        return "screen_\(index)"
+    }
+}
+
+struct ToggleNodeView: View {
+    let node: ComponentNode
+    let onAction: (String?, String?, EventPayload?) -> Void
+
+    @State private var isOn: Bool
+
+    init(node: ComponentNode, onAction: @escaping (String?, String?, EventPayload?) -> Void) {
+        self.node = node
+        self.onAction = onAction
+        _isOn = State(initialValue: node.bool ?? false)
+    }
+
+    var body: some View {
+        Toggle(node.text ?? "Toggle", isOn: $isOn)
+            .onChange(of: isOn) { value in
+                onAction(node.action, value ? "true" : "false", EventPayload(bool: value))
+            }
+    }
+}
+
+struct PickerNodeView: View {
+    let node: ComponentNode
+    let onAction: (String?, String?, EventPayload?) -> Void
+
+    @State private var selection: String
+
+    init(node: ComponentNode, onAction: @escaping (String?, String?, EventPayload?) -> Void) {
+        self.node = node
+        self.onAction = onAction
+        let initial = node.value ?? node.options?.first?.value ?? ""
+        _selection = State(initialValue: initial)
+    }
+
+    var body: some View {
+        let options = node.options ?? []
+        return VStack(alignment: .leading, spacing: 6) {
+            if let label = node.text, !label.isEmpty {
+                Text(label)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            if options.count <= 3 {
+                Picker("", selection: $selection) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                        Text(option.label ?? option.value).tag(option.value)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+            } else {
+                Picker("", selection: $selection) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                        Text(option.label ?? option.value).tag(option.value)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+            }
+        }
+        .onChange(of: selection) { value in
+            onAction(node.action, value, EventPayload(string: value))
+        }
+    }
+}
+
+struct SliderNodeView: View {
+    let node: ComponentNode
+    let onAction: (String?, String?, EventPayload?) -> Void
+
+    @State private var currentValue: Double
+
+    init(node: ComponentNode, onAction: @escaping (String?, String?, EventPayload?) -> Void) {
+        self.node = node
+        self.onAction = onAction
+        _currentValue = State(initialValue: node.number ?? node.min ?? 0)
+    }
+
+    var body: some View {
+        let minValue = node.min ?? 0
+        let maxValue = node.max ?? 100
+        let step = node.step ?? 1
+
+        return VStack(alignment: .leading, spacing: 6) {
+            if let label = node.text, !label.isEmpty {
+                Text(label)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            Slider(value: $currentValue, in: minValue...maxValue, step: step)
+            Text(String(format: "%.2f", currentValue))
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+        }
+        .onChange(of: currentValue) { value in
+            onAction(node.action, String(format: "%.4f", value), EventPayload(number: value))
+        }
+    }
+}
+
+struct DatePickerNodeView: View {
+    let node: ComponentNode
+    let onAction: (String?, String?, EventPayload?) -> Void
+
+    @State private var selectedDate: Date
+
+    init(node: ComponentNode, onAction: @escaping (String?, String?, EventPayload?) -> Void) {
+        self.node = node
+        self.onAction = onAction
+        _selectedDate = State(initialValue: Self.parseDate(node.dateValue))
+    }
+
+    var body: some View {
+        DatePicker(node.text ?? "Date", selection: $selectedDate, displayedComponents: [.date])
+            .datePickerStyle(.compact)
+            .onChange(of: selectedDate) { value in
+                let formatted = Self.formatDate(value)
+                onAction(node.action, formatted, EventPayload(string: formatted))
+            }
+    }
+
+    private static func parseDate(_ rawValue: String?) -> Date {
+        guard let rawValue, !rawValue.isEmpty else {
+            return Date()
+        }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.date(from: rawValue) ?? Date()
+    }
+
+    private static func formatDate(_ value: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: value)
+    }
+}
+
+struct AsyncStateNodeView: View {
+    let node: ComponentNode
+    let onAction: (String?, String?, EventPayload?) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            switch (node.state ?? "idle").lowercased() {
+            case "loading":
+                ProgressView(node.text ?? "処理中")
+            case "success":
+                Label(node.text ?? "完了しました", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            case "error":
+                Label(node.text ?? "エラーが発生しました", systemImage: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+                if let action = node.action, !action.isEmpty {
+                    Button("再試行") {
+                        onAction(action, nil, nil)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            default:
+                Label(node.text ?? "待機中", systemImage: "pause.circle")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 struct DynamicNodeView: View {
     let node: ComponentNode
-    let onAction: (String?, String?) -> Void
+    let onAction: (String?, String?, EventPayload?) -> Void
 #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
@@ -960,7 +1364,7 @@ struct DynamicNodeView: View {
             if isCompactLayout {
                 baseView = AnyView(
                     Button(node.text ?? "Button") {
-                        onAction(node.action, nil)
+                        onAction(node.action, nil, nil)
                     }
                     .buttonStyle(.bordered)
                 )
@@ -968,9 +1372,39 @@ struct DynamicNodeView: View {
             }
             baseView = AnyView(
                 Button(node.text ?? "Button") {
-                    onAction(node.action, nil)
+                    onAction(node.action, nil, nil)
                 }
                 .buttonStyle(.borderedProminent)
+            )
+        case .navigationstack:
+            baseView = AnyView(
+                NavigationStackNodeView(node: node, onAction: onAction)
+            )
+        case .screen:
+            baseView = AnyView(
+                VStack(alignment: .leading, spacing: node.spacing ?? 8) {
+                    renderChildren(node.children ?? [])
+                }
+            )
+        case .toggle:
+            baseView = AnyView(
+                ToggleNodeView(node: node, onAction: onAction)
+            )
+        case .picker:
+            baseView = AnyView(
+                PickerNodeView(node: node, onAction: onAction)
+            )
+        case .slider:
+            baseView = AnyView(
+                SliderNodeView(node: node, onAction: onAction)
+            )
+        case .datepicker:
+            baseView = AnyView(
+                DatePickerNodeView(node: node, onAction: onAction)
+            )
+        case .asyncstate:
+            baseView = AnyView(
+                AsyncStateNodeView(node: node, onAction: onAction)
             )
         }
 
@@ -1454,11 +1888,11 @@ struct LineChartNodeView: View {
 
 struct TextFieldNodeView: View {
     let node: ComponentNode
-    let onAction: (String?, String?) -> Void
+    let onAction: (String?, String?, EventPayload?) -> Void
 
     @State private var text: String
 
-    init(node: ComponentNode, onAction: @escaping (String?, String?) -> Void) {
+    init(node: ComponentNode, onAction: @escaping (String?, String?, EventPayload?) -> Void) {
         self.node = node
         self.onAction = onAction
         _text = State(initialValue: node.value ?? "")
@@ -1471,7 +1905,7 @@ struct TextFieldNodeView: View {
             .submitLabel(.done)
 #endif
             .onSubmit {
-                onAction(node.action, text)
+                onAction(node.action, text, EventPayload(string: text))
                 text = ""
             }
     }
@@ -1679,8 +2113,8 @@ final class EventForwarder {
         self.encoder = encoder
     }
 
-    func sendAction(_ action: String, value: String? = nil) throws {
-        let event = EventMessage(action: action, value: value)
+    func sendAction(_ action: String, value: String? = nil, payload: EventPayload? = nil) throws {
+        let event = EventMessage(action: action, value: value, payload: payload)
         let payload = try encoder.encode(event)
         try queue.sync {
             try sendLocked(payload)

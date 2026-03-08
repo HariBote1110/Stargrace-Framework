@@ -11,15 +11,27 @@ const (
 type ComponentType string
 
 const (
-	ComponentVStack ComponentType = "vstack"
-	ComponentHStack ComponentType = "hstack"
-	ComponentList   ComponentType = "list"
-	ComponentScroll ComponentType = "scrollview"
-	ComponentLine   ComponentType = "linechart"
-	ComponentText   ComponentType = "text"
-	ComponentInput  ComponentType = "textfield"
-	ComponentButton ComponentType = "button"
+	ComponentVStack          ComponentType = "vstack"
+	ComponentHStack          ComponentType = "hstack"
+	ComponentList            ComponentType = "list"
+	ComponentScroll          ComponentType = "scrollview"
+	ComponentLine            ComponentType = "linechart"
+	ComponentText            ComponentType = "text"
+	ComponentInput           ComponentType = "textfield"
+	ComponentButton          ComponentType = "button"
+	ComponentNavigationStack ComponentType = "navigationstack"
+	ComponentScreen          ComponentType = "screen"
+	ComponentToggle          ComponentType = "toggle"
+	ComponentPicker          ComponentType = "picker"
+	ComponentSlider          ComponentType = "slider"
+	ComponentDatePicker      ComponentType = "datepicker"
+	ComponentAsyncState      ComponentType = "asyncstate"
 )
+
+type SelectOption struct {
+	Value string `json:"value" plist:"value"`
+	Label string `json:"label,omitempty" plist:"label,omitempty"`
+}
 
 type Document struct {
 	Type MessageType `json:"type" plist:"type"`
@@ -67,9 +79,16 @@ type LineChartThreshold struct {
 type Node struct {
 	Kind        ComponentType        `json:"kind" plist:"kind"`
 	ID          string               `json:"id,omitempty" plist:"id,omitempty"`
+	Title       string               `json:"title,omitempty" plist:"title,omitempty"`
 	Text        string               `json:"text,omitempty" plist:"text,omitempty"`
 	Placeholder string               `json:"placeholder,omitempty" plist:"placeholder,omitempty"`
 	Value       string               `json:"value,omitempty" plist:"value,omitempty"`
+	Bool        *bool                `json:"bool,omitempty" plist:"bool,omitempty"`
+	Number      *float64             `json:"number,omitempty" plist:"number,omitempty"`
+	Step        *float64             `json:"step,omitempty" plist:"step,omitempty"`
+	DateValue   string               `json:"date_value,omitempty" plist:"date_value,omitempty"`
+	State       string               `json:"state,omitempty" plist:"state,omitempty"`
+	Options     []SelectOption       `json:"options,omitempty" plist:"options,omitempty"`
 	Values      []float64            `json:"values,omitempty" plist:"values,omitempty"`
 	Padding     *float64             `json:"padding,omitempty" plist:"padding,omitempty"`
 	Alignment   string               `json:"alignment,omitempty" plist:"alignment,omitempty"`
