@@ -15,12 +15,12 @@ usage() {
 Stargrace 開発起動スクリプト
 
 使い方:
-  ./scripts/dev.sh [--socket PATH] [--event-socket PATH] [--mode counter|linechart|render|text] [--message TEXT] [--skip-build]
+  ./scripts/dev.sh [--socket PATH] [--event-socket PATH] [--mode counter|linechart|dashboard|render|text] [--message TEXT] [--skip-build]
 
 オプション:
   --socket PATH     UDS のパスを指定します。
   --event-socket PATH Event Hub 用 UDS のパスを指定します。
-  --mode MODE       Controller の送信モードを指定します (counter|linechart|render|text)。
+  --mode MODE       Controller の送信モードを指定します (counter|linechart|dashboard|render|text)。
   --message TEXT    初回レンダリングで送るメッセージ本文を指定します。
   --skip-build      Controller のビルドを省略します。
   -h, --help        このヘルプを表示します。

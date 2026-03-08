@@ -73,6 +73,19 @@ MODE=linechart MESSAGE="Task Manager Style Graph" make dev
 3. 連続で `+1` `-1` を実行し、操作遅延や送信失敗が増えていないことを確認する。
 4. `MODE=linechart make dev` へ切り替え、持続接続で連続更新が継続することを確認する。
 
+## ダッシュボード標準コンポーネントの確認
+
+1. dashboard モードで開発起動する。
+
+```bash
+MODE=dashboard MESSAGE="Stargrace Dashboard" make dev
+```
+
+2. `MetricCard` 群（CPU/Memory/Network）が表示されることを確認する。
+3. `Summary` が `KeyValueList` 表示で更新されることを確認する。
+4. `Processes` が `ProcessList` 表示で更新されることを確認する。
+5. 初回表示後に `metric_cards` `dashboard_summary` `process_list` が差分更新されることを確認する。
+
 ## 補助確認
 
 署名を省略して生成する場合:

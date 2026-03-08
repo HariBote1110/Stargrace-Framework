@@ -1,39 +1,38 @@
-# Implementation Plan: Controller 側ユーティリティ整備
+# Implementation Plan: ダッシュボード標準コンポーネント整備
 
 ## 1. スコープ
 
-* 対象: 履歴バッファ、定期更新ループ、単位付き値フォーマットの共通化。
-* 非対象: 通信プロトコル変更、Renderer 描画仕様変更、新規コンポーネント追加。
+* 対象: `MetricCard` `KeyValueList` `ProcessList` の DSL 追加、`dashboard` モード追加。
+* 非対象: Renderer の新規ノード種別追加、通信方式変更。
 
 ## 2. 実装方針
 
-### 履歴バッファ
+### UI DSL 追加
 
-* `HistoryBuffer` を `runtime` に追加する。
-* 追加・末尾取得・コピー取得 API を提供する。
-* 指定容量を超えた古い値は自動破棄する。
+* `ui` パッケージに dashboard 標準コンポーネントを追加する。
+* 既存ノード（`vstack` `hstack` `list` `text`）へ展開して実装し、Renderer 互換を保つ。
+* 空データ時のフォールバック表示も含める。
 
-### 定期更新ループ
+### DashboardApp
 
-* `PeriodicLoop` を `runtime` に追加する。
-* `Run(context.Context, onTick)` で定期実行を共通化する。
-* `linechart` の更新ループを `Ticker` 直書きから置換する。
+* `runtime.DashboardApp` を追加し、メトリクス値・プロセス一覧を保持する。
+* `RenderDocument()` と `RenderPatchDocument()` を実装する。
+* `PeriodicLoop` で 1 秒更新を行い、`patch` 更新を送信する。
 
-### 単位付きフォーマット
+### CLI / 開発導線
 
-* `FormatValueWithUnit` を `runtime` に追加する。
-* 整数相当は `%.0f`、それ以外は `%.1f` で出力する。
-* linechart の最新値表示で同関数を使用する。
+* `stargrace-controller --mode` に `dashboard` を追加する。
+* `scripts/dev.sh` の mode ヘルプにも `dashboard` を追加する。
 
-### linechart 統合
+### テスト
 
-* 系列ごとの `[]float64` 管理を `HistoryBuffer` へ置き換える。
-* summary 生成で `FormatValueWithUnit` を使用する。
-* 既存 `render` / `patch` 出力は維持する。
+* `ui` 標準コンポーネントの構造テストを追加する。
+* `runtime.DashboardApp` の render/patch テストを追加する。
+* 既存テストが引き続き通ることを確認する。
 
 ## 3. 受け入れ検証
 
 * テスト検証: `go test ./...`
 * ビルド検証: `swift build --package-path ./renderer`
-* 実機確認: `MODE=linechart make dev` で 1 秒更新が継続し、表示値が崩れないこと。
-* 互換確認: `counter` モードを含む既存挙動に回帰がないこと。
+* 実機確認: `MODE=dashboard make dev` でメトリクスとプロセス一覧が更新されること。
+* 互換確認: `counter` `linechart` モードを含む既存挙動に回帰がないこと。

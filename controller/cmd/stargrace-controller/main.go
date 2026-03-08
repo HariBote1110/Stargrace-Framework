@@ -33,7 +33,7 @@ func main() {
 	socketPath := flag.String("socket", defaultSocketPath, "接続先の Unix Domain Socket パス")
 	eventSocketPath := flag.String("event-socket", defaultEventSocketPath, "イベント受信用 Unix Domain Socket パス")
 	message := flag.String("message", defaultMessage, "表示する本文またはタイトル")
-	mode := flag.String("mode", defaultMode, "送信モード: counter, linechart, render, text")
+	mode := flag.String("mode", defaultMode, "送信モード: counter, linechart, dashboard, render, text")
 	retries := flag.Int("retries", 40, "接続リトライ回数")
 	retryInterval := flag.Duration("retry-interval", 250*time.Millisecond, "接続リトライ間隔")
 	flag.Parse()
@@ -65,6 +65,8 @@ func run(mode, socketPath, eventSocketPath, message string, retries int, retryIn
 		return runCounterMode(socketPath, eventSocketPath, message, retries, retryInterval)
 	case "linechart", "chart":
 		return runLineChartMode(socketPath, message, retries, retryInterval)
+	case "dashboard":
+		return runDashboardMode(socketPath, message, retries, retryInterval)
 	default:
 		return fmt.Errorf("不明なモードです: %s", mode)
 	}
@@ -200,6 +202,32 @@ func runLineChartMode(socketPath, title string, retries int, retryInterval time.
 		return nil
 	}); err != nil {
 		return fmt.Errorf("linechart 更新ループに失敗: %w", err)
+	}
+
+	return nil
+}
+
+func runDashboardMode(socketPath, title string, retries int, retryInterval time.Duration) error {
+	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
+	defer sender.Close()
+
+	app := runtime.NewDashboardApp(title)
+	random := rand.New(rand.NewSource(time.Now().UnixNano()))
+	app.Update(random)
+	if err := sender.SendDocument(app.RenderDocument()); err != nil {
+		return fmt.Errorf("dashboard 初回レンダリング送信に失敗: %w", err)
+	}
+
+	log.Printf("dashboard mode 起動: interval=1s")
+	updateLoop := runtime.NewPeriodicLoop(time.Second)
+	if err := updateLoop.Run(context.Background(), func() error {
+		app.Update(random)
+		if err := sender.SendPatch(app.RenderPatchDocument()); err != nil {
+			return fmt.Errorf("dashboard 差分更新送信に失敗: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("dashboard 更新ループに失敗: %w", err)
 	}
 
 	return nil

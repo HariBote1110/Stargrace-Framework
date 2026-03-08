@@ -74,9 +74,9 @@ AltStore で再署名してインストールする前提。
 * `--event-socket` (default: `/tmp/stargrace-events.sock`)  
   Event 受信待受 UDS
 * `--message` (default: `Stargrace Counter`)  
-  `text`/`render`/`counter`/`linechart` モードで利用する表示文字列
+  `text`/`render`/`counter`/`linechart`/`dashboard` モードで利用する表示文字列
 * `--mode` (default: `counter`)  
-  `counter` / `interactive` / `linechart` / `render` / `sdui` / `text`
+  `counter` / `interactive` / `linechart` / `dashboard` / `render` / `sdui` / `text`
 * `--retries` (default: `40`)  
   Render ソケット接続のリトライ回数
 * `--retry-interval` (default: `250ms`)  
@@ -88,6 +88,7 @@ AltStore で再署名してインストールする前提。
 * `render` / `sdui`: 固定レイアウトの Render ドキュメントを binary plist で送信
 * `counter` / `interactive`: Counter 状態を保持し、イベント受信ごとに再レンダリング
 * `linechart`: 初回は全体 `render`、以後は `patch` で更新ノードのみ再送
+* `dashboard`: 初回は全体 `render`、以後は `patch` で dashboard ノードのみ再送
 
 ### 5.3 イベント受信仕様
 
@@ -290,6 +291,9 @@ AltStore で再署名してインストールする前提。
 * `ScrollView(children ...*Element) *Element`
 * `LineChart(values []float64) *Element`
 * `LineChartWithSeries(series []schema.LineChartSeries) *Element`
+* `MetricCard(data MetricCardData) *Element`
+* `KeyValueList(items []KeyValueItem) *Element`
+* `ProcessList(items []ProcessItem) *Element`
 * `Text(value string) *Element`
 * `TextField(value string) *Element`
 * `Button(label string) *Element`
@@ -331,6 +335,12 @@ root := ui.VStack(
 doc := ui.Document(root)
 ```
 
+### 8.4 標準コンポーネント用データ型
+
+* `MetricCardData { Title, Value, Unit, SubValue, ValueColour }`
+* `KeyValueItem { Key, Value, ValueColour }`
+* `ProcessItem { Name, CPU, Memory, Status, StatusColour }`
+
 ## 9. 標準 Counter アプリ仕様
 
 `runtime.NewCounterApp(title)` が提供する標準アクション:
@@ -361,7 +371,16 @@ doc := ui.Document(root)
 * 更新ループは `PeriodicLoop` で 1 秒間隔実行
 * 値表示は `FormatValueWithUnit` で統一フォーマット
 
-## 11. `.app` バンドル構成
+## 11. ダッシュボードサンプル仕様
+
+`--mode dashboard` が提供する挙動:
+
+* 初回に全体 `render` を送信
+* 1 秒ごとにメトリクスとプロセス情報を更新
+* `metric_cards` `dashboard_summary` `process_list` を `patch` 更新
+* 標準コンポーネント `MetricCard` `KeyValueList` `ProcessList` を利用
+
+## 12. `.app` バンドル構成
 
 `make bundle-app` 実行時の出力:
 
@@ -376,17 +395,17 @@ dist/
       Resources/
 ```
 
-### 11.1 `scripts/build_app.sh` オプション
+### 12.1 `scripts/build_app.sh` オプション
 
 * `--app-name NAME`
 * `--bundle-id ID`
 * `--output-dir DIR`
 * `--no-sign`（ad-hoc 署名をスキップ）
 
-## 12. 既知の制約（Phase 4）
+## 13. 既知の制約（Phase 4）
 
 * シリアライズ方式は binary plist 固定（MessagePack / Protocol Buffers 未導入）
-* 差分レンダリングは未実装（イベントごとに全体再送）
+* 差分更新はノード置換ベースで、細粒度の挿入/削除最適化は未実装
 * notarization / Developer ID 署名は未対応
-* コンポーネントは基本セット（`vstack` `hstack` `list` `scrollview` `linechart` `text` `textfield` `button`）のみ
+* スキーマ上のコンポーネントは基本セット（`vstack` `hstack` `list` `scrollview` `linechart` `text` `textfield` `button`）のみ
 * iOS / iPadOS は埋め込み Controller 前提で、Renderer からの外部プロセス起動は対象外
