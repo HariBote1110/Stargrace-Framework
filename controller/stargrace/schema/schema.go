@@ -4,6 +4,7 @@ type MessageType string
 
 const (
 	MessageTypeRender MessageType = "render"
+	MessageTypePatch  MessageType = "patch"
 	MessageTypeEvent  MessageType = "event"
 )
 
@@ -23,6 +24,16 @@ const (
 type Document struct {
 	Type MessageType `json:"type" plist:"type"`
 	Root *Node       `json:"root" plist:"root"`
+}
+
+type PatchDocument struct {
+	Type    MessageType `json:"type" plist:"type"`
+	Updates []NodePatch `json:"updates" plist:"updates"`
+}
+
+type NodePatch struct {
+	ID   string `json:"id" plist:"id"`
+	Node *Node  `json:"node,omitempty" plist:"node,omitempty"`
 }
 
 type Event struct {

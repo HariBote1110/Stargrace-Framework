@@ -137,3 +137,31 @@ func TestLineChartAppCustomRangeAndUnit(t *testing.T) {
 		t.Fatalf("unexpected unit: %s", chart.Unit)
 	}
 }
+
+func TestLineChartAppRenderPatchDocument(t *testing.T) {
+	app := NewLineChartApp("chart", 10)
+	app.PushSamples(map[string]float64{
+		"cpu":    48,
+		"memory": 56,
+	})
+
+	patch := app.RenderPatchDocument()
+	if patch.Type != schema.MessageTypePatch {
+		t.Fatalf("unexpected patch type: %s", patch.Type)
+	}
+	if len(patch.Updates) != 2 {
+		t.Fatalf("unexpected updates length: %d", len(patch.Updates))
+	}
+
+	seen := map[string]bool{}
+	for _, update := range patch.Updates {
+		seen[update.ID] = true
+		if update.Node == nil {
+			t.Fatalf("node should not be nil: id=%s", update.ID)
+		}
+	}
+
+	if !seen["line_chart"] || !seen["chart_latest"] {
+		t.Fatalf("unexpected update ids: %+v", seen)
+	}
+}

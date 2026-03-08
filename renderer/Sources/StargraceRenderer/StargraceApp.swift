@@ -9,6 +9,16 @@ struct RenderDocument: Codable, Sendable {
     let root: ComponentNode?
 }
 
+struct RenderPatchDocument: Codable, Sendable {
+    let type: String
+    let updates: [NodeUpdate]
+}
+
+struct NodeUpdate: Codable, Sendable {
+    let id: String
+    let node: ComponentNode?
+}
+
 enum ComponentKind: String, Codable, Sendable {
     case vstack
     case hstack
@@ -448,6 +458,7 @@ final class EmbeddedCounterController {
 
 private enum DecodedPayload: Sendable {
     case render(RenderDocument)
+    case patch(RenderPatchDocument)
     case fallback(String?)
 }
 
@@ -664,6 +675,8 @@ final class RendererRuntime: ObservableObject {
 
         if case .render = decodedPayload {
             lastRenderApplyUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
+        } else if case .patch = decodedPayload {
+            lastRenderApplyUptimeNanoseconds = DispatchTime.now().uptimeNanoseconds
         }
 
         if pendingPayload != nil {
@@ -675,6 +688,18 @@ final class RendererRuntime: ObservableObject {
         switch decodedPayload {
         case let .render(decodedDocument):
             document = decodedDocument
+            fallbackMessage = nil
+            if !hasReceivedRenderableDocument {
+                statusMessage = "SDUI ドキュメントを受信しました"
+                hasReceivedRenderableDocument = true
+            }
+        case let .patch(patchDocument):
+            guard let currentDocument = document,
+                  let patchedDocument = RendererRuntime.applyPatch(patchDocument, to: currentDocument) else {
+                return
+            }
+
+            document = patchedDocument
             fallbackMessage = nil
             if !hasReceivedRenderableDocument {
                 statusMessage = "SDUI ドキュメントを受信しました"
@@ -701,10 +726,80 @@ final class RendererRuntime: ObservableObject {
                 return DecodedPayload.render(decodedDocument)
             }
 
+            if let decodedPatch = try? decoder.decode(RenderPatchDocument.self, from: incomingPayload),
+               decodedPatch.type == "patch",
+               !decodedPatch.updates.isEmpty {
+                return DecodedPayload.patch(decodedPatch)
+            }
+
             let fallbackMessage = String(data: incomingPayload, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             return DecodedPayload.fallback(fallbackMessage)
         }.value
+    }
+
+    nonisolated private static func applyPatch(_ patch: RenderPatchDocument, to document: RenderDocument) -> RenderDocument? {
+        guard let root = document.root else {
+            return nil
+        }
+
+        let updateMap = Dictionary(uniqueKeysWithValues: patch.updates.map { ($0.id, $0) })
+        guard let nextRoot = applyNodePatch(root, updates: updateMap) else {
+            return nil
+        }
+
+        return RenderDocument(type: "render", root: nextRoot)
+    }
+
+    nonisolated private static func applyNodePatch(_ node: ComponentNode, updates: [String: NodeUpdate]) -> ComponentNode? {
+        if let nodeID = node.id,
+           let update = updates[nodeID] {
+            guard let replacementNode = update.node else {
+                return nil
+            }
+            return normaliseNodeID(replacementNode, fallbackID: nodeID)
+        }
+
+        let nextChildren = node.children?.compactMap { child in
+            applyNodePatch(child, updates: updates)
+        }
+
+        return cloneNode(node, children: nextChildren)
+    }
+
+    nonisolated private static func normaliseNodeID(_ node: ComponentNode, fallbackID: String) -> ComponentNode {
+        if let nodeID = node.id, !nodeID.isEmpty {
+            return node
+        }
+        return cloneNode(node, id: fallbackID)
+    }
+
+    nonisolated private static func cloneNode(
+        _ node: ComponentNode,
+        id: String? = nil,
+        children: [ComponentNode]? = nil
+    ) -> ComponentNode {
+        ComponentNode(
+            kind: node.kind,
+            id: id ?? node.id,
+            text: node.text,
+            placeholder: node.placeholder,
+            value: node.value,
+            values: node.values,
+            min: node.min,
+            max: node.max,
+            unit: node.unit,
+            series: node.series,
+            thresholds: node.thresholds,
+            action: node.action,
+            spacing: node.spacing,
+            children: children ?? node.children,
+            padding: node.padding,
+            alignment: node.alignment,
+            font: node.font,
+            colour: node.colour,
+            size: node.size
+        )
     }
 }
 

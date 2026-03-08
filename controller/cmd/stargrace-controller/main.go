@@ -93,6 +93,15 @@ func (s *persistentRenderSender) SendDocument(document schema.Document) error {
 	return s.sendPayload(payload)
 }
 
+func (s *persistentRenderSender) SendPatch(document schema.PatchDocument) error {
+	payload, err := plist.Marshal(document, plist.BinaryFormat)
+	if err != nil {
+		return fmt.Errorf("差分ドキュメント plist 化に失敗: %w", err)
+	}
+
+	return s.sendPayload(payload)
+}
+
 func (s *persistentRenderSender) sendPayload(payload []byte) error {
 	if err := s.ensureConnected(); err != nil {
 		return err
@@ -186,8 +195,8 @@ func runLineChartMode(socketPath, title string, retries int, retryInterval time.
 			"cpu":    cpuValue,
 			"memory": memoryValue,
 		})
-		if err := sender.SendDocument(app.RenderDocument()); err != nil {
-			return fmt.Errorf("linechart 再レンダリング送信に失敗: %w", err)
+		if err := sender.SendPatch(app.RenderPatchDocument()); err != nil {
+			return fmt.Errorf("linechart 差分更新送信に失敗: %w", err)
 		}
 	}
 

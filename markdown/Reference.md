@@ -87,7 +87,7 @@ AltStore で再署名してインストールする前提。
 * `text`: `--message` のプレーンテキストを送信
 * `render` / `sdui`: 固定レイアウトの Render ドキュメントを binary plist で送信
 * `counter` / `interactive`: Counter 状態を保持し、イベント受信ごとに再レンダリング
-* `linechart`: 1 秒ごとに CPU/Memory の 2 系列値を更新し、しきい値付き折れ線グラフ用ドキュメントを再送
+* `linechart`: 初回は全体 `render`、以後は `patch` で更新ノードのみ再送
 
 ### 5.3 イベント受信仕様
 
@@ -152,6 +152,7 @@ AltStore で再署名してインストールする前提。
 * render 受信時の `statusMessage` 更新を抑制し、不要な再描画トリガを減らす。
 * Render ソケット受信は framed / legacy の両方式に対応。
 * Event 送信は持続接続 + framed 方式で送信し、失敗時は再接続して再送する。
+* linechart は初回以降に `patch`（ノード単位）更新を使用する。
 
 ### 6.6 ノード見た目プロパティ標準化
 
@@ -190,12 +191,38 @@ AltStore で再署名してインストールする前提。
 }
 ```
 
-### 7.3 フィールド
+### 7.3 Patch メッセージ
+
+```text
+{
+  "type": "patch",
+  "updates": [
+    {
+      "id": "line_chart",
+      "node": {
+        "kind": "linechart"
+      }
+    }
+  ]
+}
+```
+
+### 7.4 フィールド
 
 #### Document
 
 * `type`: `render` 固定
 * `root`: ルートノード（`null` は無効）
+
+#### PatchDocument
+
+* `type`: `patch` 固定
+* `updates`: ノード更新配列
+
+#### NodePatch
+
+* `id`: 更新対象ノード ID
+* `node`: 更新後ノード（`nil` は削除意図、現状未使用）
 
 #### Event
 
@@ -322,10 +349,10 @@ doc := ui.Document(root)
 
 `--mode linechart` が提供する挙動:
 
+* 初回に全体 `render` を送信
 * 1 秒ごとに CPU/Memory の 2 系列値を更新
-* 最新 60 点を各系列で保持して `linechart` ノードへ送信
-* `min/max/unit/series/thresholds` を含むドキュメントを再送
-* 既存互換として先頭系列値を `values` にも併記
+* `line_chart` と `chart_latest` の 2 ノードを `patch` 更新
+* `min/max/unit/series/thresholds` は差分ノード内に含めて送信
 
 ## 11. `.app` バンドル構成
 

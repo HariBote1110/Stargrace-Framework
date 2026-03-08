@@ -23,6 +23,22 @@
 }
 ```
 
+## Patch メッセージ
+
+```text
+{
+  "type": "patch",
+  "updates": [
+    {
+      "id": "line_chart",
+      "node": {
+        "kind": "linechart"
+      }
+    }
+  ]
+}
+```
+
 ## Event メッセージ
 
 ```text
@@ -39,6 +55,16 @@
 
 * `type`: `render` 固定。
 * `root`: ルートコンポーネント。`null` は無効扱い。
+
+### Patch
+
+* `type`: `patch` 固定。
+* `updates`: ノード更新エントリ配列（空配列は無効）。
+
+### Patch update
+
+* `id`: 更新対象ノード ID
+* `node`: 更新後ノード（省略時は削除意図だが現状未使用）
 
 ### ノード共通
 

@@ -1,21 +1,21 @@
-# Task: ノード見た目プロパティ標準化
+# Task: 差分更新プロトコル（ノード単位更新）
 
 ## 背景
 
-linechart 拡張で描画情報は増えたが、ノード全体に共通して見た目を指定する手段が不足している。
-`padding` `alignment` `font` `colour` `size` を共通化し、Controller から一貫して見た目制御できるようにする。
+高頻度更新時に毎回ドキュメント全体を再送すると、送信量とデコード負荷が増える。
+`linechart` のような連続更新では、変更ノードだけを送る差分更新が必要。
 
 ## 目的
 
-* `schema.Node` に共通スタイル項目 `padding/alignment/font/colour/size` を追加する。
-* Go UI DSL から同項目をチェーンで設定できるようにする。
-* Renderer で同項目を共通適用し、`text` `button` `linechart` を含むノードで反映する。
-* 既存ノード（スタイル未指定）は従来描画と互換を保つ。
+* `render` に加えて `patch` メッセージを定義し、ノード単位更新を表現できるようにする。
+* Controller linechart モードで初回のみ全体 `render`、以後は `patch` を送る。
+* Renderer が既存ドキュメントへ `patch` を適用できるようにする。
+* 従来の `render` 全体更新との後方互換を維持する。
 
 ## 完了条件
 
-* Go 側で `Padding()` `Alignment()` `Font()` `Colour()` `Size()` が利用できる。
-* Renderer が `padding` `alignment` `font/size` `colour` を共通適用する。
-* `linechart` サンプルで新プロパティを実使用して表示差分を確認できる。
-* スタイル未指定ノードで表示回帰がない。
+* `schema.PatchDocument` とノード更新エントリが追加される。
+* `linechart` モードで 2 ノード（`line_chart` `chart_latest`）の差分更新が送信される。
+* Renderer が `patch` を受信して既存ツリーへ適用し、再描画される。
+* `render` のみ送信する既存経路はそのまま動作する。
 * `go test ./...` と `swift build --package-path ./renderer` が成功する。

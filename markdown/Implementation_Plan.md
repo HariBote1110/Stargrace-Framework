@@ -1,36 +1,38 @@
-# Implementation Plan: ノード見た目プロパティ標準化
+# Implementation Plan: 差分更新プロトコル（ノード単位更新）
 
 ## 1. スコープ
 
-* 対象: ノード共通スタイル項目追加、Go UI DSL 拡張、Renderer 共通スタイル適用。
-* 非対象: 差分更新プロトコル、ダッシュボード新規コンポーネント、通信方式変更。
+* 対象: `patch` スキーマ追加、Controller linechart 差分送信、Renderer 差分適用処理。
+* 非対象: 任意ノード追加/削除 API の高度化、差分圧縮、通信方式変更。
 
 ## 2. 実装方針
 
-### スキーマ拡張（Node 共通）
+### スキーマ拡張
 
-* `schema.Node` に `padding` `alignment` `font` `colour` `size` を追加する。
-* 任意項目として扱い、未指定時は従来挙動を維持する。
+* `MessageType` に `patch` を追加する。
+* `PatchDocument` と `NodePatch` を追加する。
+* `NodePatch` は `id` と任意 `node` を持ち、ノード単位更新を表現する。
 
-### Go UI DSL 拡張
+### Controller 送信経路
 
-* `Padding()` `Alignment()` `Font()` `Colour()` `Size()` を追加する。
-* 既存チェーン API と同様にノードへ直接設定する。
+* `persistentRenderSender` に `SendPatch()` を追加する。
+* linechart は初回 `render` 後に `patch` を定期送信する。
+* `RenderPatchDocument()` で更新対象ノードのみ抽出して送信する。
 
-### Renderer 共通適用
+### Renderer 受信経路
 
-* `DynamicNodeView` でノード描画後に共通スタイルを一括適用する。
-* `font + size` `colour` `padding` `alignment` の順で適用する。
-* `colour` は色名と hex を受け付け、linechart 内色指定と解決ロジックを揃える。
+* `DecodedPayload` に `patch` ケースを追加する。
+* `patch` 受信時は既存 `document` ツリーに ID ベースで更新を適用する。
+* `render` と `fallback` の既存処理は維持する。
 
-### サンプル反映
+### 安全性
 
-* `runtime.LineChartApp` のタイトル/サブタイトル/グラフ周辺で新スタイル項目を利用する。
-* 実際のレンダリングで標準化項目の効きを確認できる状態にする。
+* `patch` 受信時に既存ドキュメントがない場合は無視する。
+* 未知 ID の更新は破棄し、描画継続を優先する。
 
 ## 3. 受け入れ検証
 
 * テスト検証: `go test ./...`
 * ビルド検証: `swift build --package-path ./renderer`
-* 実機確認: `MODE=linechart make dev` で `padding` `alignment` `font/size` `colour` が反映されること。
-* 互換確認: スタイル未指定ノードで表示回帰がないこと。
+* 実機確認: `MODE=linechart make dev` で初回描画後に差分更新が継続すること。
+* 互換確認: `counter` モードの全体 `render` 更新が従来どおり動作すること。
