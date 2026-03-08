@@ -1,21 +1,21 @@
-# Task: 差分更新プロトコル（ノード単位更新）
+# Task: Controller 側ユーティリティ整備
 
 ## 背景
 
-高頻度更新時に毎回ドキュメント全体を再送すると、送信量とデコード負荷が増える。
-`linechart` のような連続更新では、変更ノードだけを送る差分更新が必要。
+差分更新導入後、Controller 側の内部処理を再利用しやすくするために
+履歴保持・定期ループ・値フォーマットを共通ユーティリティとして切り出す。
 
 ## 目的
 
-* `render` に加えて `patch` メッセージを定義し、ノード単位更新を表現できるようにする。
-* Controller linechart モードで初回のみ全体 `render`、以後は `patch` を送る。
-* Renderer が既存ドキュメントへ `patch` を適用できるようにする。
-* 従来の `render` 全体更新との後方互換を維持する。
+* `HistoryBuffer` を導入し、系列履歴の保持ロジックを共通化する。
+* `PeriodicLoop` を導入し、定期更新ループを共通化する。
+* `FormatValueWithUnit` を導入し、値表示フォーマットを共通化する。
+* linechart 実装で上記ユーティリティを実使用する。
 
 ## 完了条件
 
-* `schema.PatchDocument` とノード更新エントリが追加される。
-* `linechart` モードで 2 ノード（`line_chart` `chart_latest`）の差分更新が送信される。
-* Renderer が `patch` を受信して既存ツリーへ適用し、再描画される。
-* `render` のみ送信する既存経路はそのまま動作する。
+* `HistoryBuffer` の保持件数制御と取り出し API が提供される。
+* `PeriodicLoop` で linechart の 1 秒更新が動作する。
+* `FormatValueWithUnit` により linechart の最新値表示が統一される。
+* 既存の差分更新経路（`patch`）は維持される。
 * `go test ./...` と `swift build --package-path ./renderer` が成功する。

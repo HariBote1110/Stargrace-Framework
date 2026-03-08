@@ -153,6 +153,7 @@ AltStore で再署名してインストールする前提。
 * Render ソケット受信は framed / legacy の両方式に対応。
 * Event 送信は持続接続 + framed 方式で送信し、失敗時は再接続して再送する。
 * linechart は初回以降に `patch`（ノード単位）更新を使用する。
+* Controller 側は共通ユーティリティ（履歴バッファ、定期ループ、単位フォーマット）を利用する。
 
 ### 6.6 ノード見た目プロパティ標準化
 
@@ -353,6 +354,12 @@ doc := ui.Document(root)
 * 1 秒ごとに CPU/Memory の 2 系列値を更新
 * `line_chart` と `chart_latest` の 2 ノードを `patch` 更新
 * `min/max/unit/series/thresholds` は差分ノード内に含めて送信
+
+内部実装:
+
+* 系列履歴は `HistoryBuffer` で最新 N 件を保持
+* 更新ループは `PeriodicLoop` で 1 秒間隔実行
+* 値表示は `FormatValueWithUnit` で統一フォーマット
 
 ## 11. `.app` バンドル構成
 

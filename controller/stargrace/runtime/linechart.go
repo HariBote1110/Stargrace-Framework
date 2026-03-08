@@ -30,9 +30,9 @@ type LineChartApp struct {
 }
 
 type lineSeriesState struct {
-	name   string
-	colour string
-	values []float64
+	name    string
+	colour  string
+	history *HistoryBuffer
 }
 
 func NewLineChartApp(title string, maxSamples int) *LineChartApp {
@@ -117,17 +117,14 @@ func (a *LineChartApp) PushSamples(seriesValues map[string]float64) {
 	for seriesKey, value := range seriesValues {
 		state := a.ensureSeries(seriesKey)
 		clamped := a.clampValue(value)
-		state.values = append(state.values, clamped)
-		if len(state.values) > a.maxSamples {
-			state.values = state.values[len(state.values)-a.maxSamples:]
-		}
+		state.history.Push(clamped)
 	}
 	a.totalSamples++
 }
 
 func (a *LineChartApp) Samples() []float64 {
 	primary := a.ensureSeries(primarySeriesKey)
-	return append([]float64(nil), primary.values...)
+	return primary.history.Values()
 }
 
 func (a *LineChartApp) RenderDocument() schema.Document {
@@ -177,11 +174,11 @@ func (a *LineChartApp) renderLatestSummary() string {
 	parts := make([]string, 0, len(a.seriesOrder))
 	for _, key := range a.seriesOrder {
 		state := a.series[key]
-		if state == nil || len(state.values) == 0 {
+		if state == nil || state.history.Len() == 0 {
 			continue
 		}
-		latest := state.values[len(state.values)-1]
-		parts = append(parts, fmt.Sprintf("%s %.0f%s", state.name, latest, a.unit))
+		latest, _ := state.history.Last()
+		parts = append(parts, fmt.Sprintf("%s %s", state.name, FormatValueWithUnit(latest, a.unit)))
 	}
 
 	latestText := "データ待機中"
@@ -201,7 +198,7 @@ func (a *LineChartApp) snapshotSeries() []schema.LineChartSeries {
 		}
 		series = append(series, schema.LineChartSeries{
 			Name:   state.name,
-			Values: append([]float64(nil), state.values...),
+			Values: state.history.Values(),
 			Colour: state.colour,
 		})
 	}
@@ -224,9 +221,9 @@ func (a *LineChartApp) registerSeries(seriesKey, name, colour string) {
 
 	a.seriesOrder = append(a.seriesOrder, trimmedKey)
 	a.series[trimmedKey] = &lineSeriesState{
-		name:   trimmedName,
-		colour: strings.TrimSpace(colour),
-		values: make([]float64, 0, a.maxSamples),
+		name:    trimmedName,
+		colour:  strings.TrimSpace(colour),
+		history: NewHistoryBuffer(a.maxSamples),
 	}
 }
 

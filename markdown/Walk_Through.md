@@ -63,7 +63,8 @@ MODE=linechart MESSAGE="Task Manager Style Graph" make dev
 4. タイトルが太字・大きめサイズ、サブタイトル/最新値が副次色で表示されることを確認する。
 5. ルートやグラフ周辺の余白（`padding`）が適用されていることを確認する。
 6. 初回表示後も `line_chart` と `chart_latest` が継続更新されることを確認する（差分更新）。
-7. 反映レート上限を確認したい場合は `STARGRACE_RENDER_MAX_FPS=20` を併用する。
+7. `chart_latest` の値表示が単位付きで安定表示されることを確認する。
+8. 反映レート上限を確認したい場合は `STARGRACE_RENDER_MAX_FPS=20` を併用する。
 
 ## 通信基盤更新の確認
 

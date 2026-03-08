@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"flag"
@@ -185,10 +186,8 @@ func runLineChartMode(socketPath, title string, retries int, retryInterval time.
 	}
 
 	log.Printf("linechart mode 起動: interval=1s series=cpu,memory")
-	ticker := time.NewTicker(time.Second)
-	defer ticker.Stop()
-
-	for range ticker.C {
+	updateLoop := runtime.NewPeriodicLoop(time.Second)
+	if err := updateLoop.Run(context.Background(), func() error {
 		cpuValue = nextMetricValue(random, cpuValue, 0, 100, 12)
 		memoryValue = nextMetricValue(random, memoryValue, 0, 100, 7)
 		app.PushSamples(map[string]float64{
@@ -198,6 +197,9 @@ func runLineChartMode(socketPath, title string, retries int, retryInterval time.
 		if err := sender.SendPatch(app.RenderPatchDocument()); err != nil {
 			return fmt.Errorf("linechart 差分更新送信に失敗: %w", err)
 		}
+		return nil
+	}); err != nil {
+		return fmt.Errorf("linechart 更新ループに失敗: %w", err)
 	}
 
 	return nil
