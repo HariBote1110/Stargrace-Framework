@@ -101,6 +101,8 @@
 * `unit`: 値表示の単位（例: `%`、`MB`）
 * `series`: 複数系列データ配列
 * `thresholds`: しきい値線データ配列
+* `chart_x_axis_mode`: 横軸モード（`stretch` / `fixed`）
+* `chart_x_axis_window`: 横軸固定幅サンプル数（`fixed` 時に使用）
 
 ### linechart series
 

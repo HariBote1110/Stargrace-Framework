@@ -8,7 +8,7 @@ OUTPUT_DIR="${ROOT_DIR}/dist-ios"
 APP_NAME="StargraceRenderer"
 DISPLAY_NAME="Stargrace Renderer"
 BUNDLE_ID="com.yuki.stargrace.ios"
-VERSION="0.1.0-Beta-1k"
+VERSION="0.1.0-Beta-1l"
 BUILD_NUMBER="1"
 MIN_IOS="16.0"
 DERIVED_DATA="${ROOT_DIR}/.build/ios-derived"
@@ -27,7 +27,7 @@ Stargrace unsigned IPA 生成スクリプト（AltStore 向け）
   --app-name NAME      .app 内の実行ファイル名 / バンドル名 (既定: StargraceRenderer)
   --display-name NAME  アプリ表示名 (既定: Stargrace Renderer)
   --bundle-id ID       CFBundleIdentifier (既定: com.yuki.stargrace.ios)
-  --version VER        CFBundleShortVersionString (既定: 0.1.0-Beta-1k)
+  --version VER        CFBundleShortVersionString (既定: 0.1.0-Beta-1l)
   --build-number NUM   CFBundleVersion (既定: 1)
   --min-ios VER        MinimumOSVersion (既定: 16.0)
   --developer-dir DIR  DEVELOPER_DIR (既定: /Applications/Xcode.app/Contents/Developer)

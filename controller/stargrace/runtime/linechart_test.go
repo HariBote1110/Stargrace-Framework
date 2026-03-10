@@ -25,6 +25,8 @@ func TestLineChartAppPushSampleKeepsLatestWindow(t *testing.T) {
 
 func TestLineChartAppRendersLineChartNode(t *testing.T) {
 	app := NewLineChartApp("chart", 10)
+	app.SetXAxisMode(LineChartXAxisModeFixed)
+	app.SetXAxisWindow(20)
 	app.PushSamples(map[string]float64{
 		"cpu":    12,
 		"memory": 44,
@@ -88,6 +90,14 @@ func TestLineChartAppRendersLineChartNode(t *testing.T) {
 		if len(child.Thresholds) != 2 {
 			t.Fatalf("unexpected thresholds length: %d", len(child.Thresholds))
 		}
+
+		if child.ChartXAxisMode != LineChartXAxisModeFixed {
+			t.Fatalf("unexpected x axis mode: %s", child.ChartXAxisMode)
+		}
+
+		if child.ChartXAxisWindow == nil || *child.ChartXAxisWindow != 20 {
+			t.Fatalf("unexpected x axis window: %+v", child.ChartXAxisWindow)
+		}
 	}
 
 	if !chartNodeFound {
@@ -96,6 +106,24 @@ func TestLineChartAppRendersLineChartNode(t *testing.T) {
 
 	if !titleNodeFound {
 		t.Fatal("title node not found")
+	}
+}
+
+func TestLineChartAppSetXAxisModeFallback(t *testing.T) {
+	app := NewLineChartApp("chart", 8)
+
+	if app.XAxisMode() != LineChartXAxisModeStretch {
+		t.Fatalf("unexpected default x axis mode: %s", app.XAxisMode())
+	}
+
+	app.SetXAxisMode(LineChartXAxisModeFixed)
+	if app.XAxisMode() != LineChartXAxisModeFixed {
+		t.Fatalf("unexpected fixed x axis mode: %s", app.XAxisMode())
+	}
+
+	app.SetXAxisMode("unsupported")
+	if app.XAxisMode() != LineChartXAxisModeStretch {
+		t.Fatalf("unexpected fallback x axis mode: %s", app.XAxisMode())
 	}
 }
 

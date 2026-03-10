@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/yuki/stargrace-framework/controller/stargrace/schema"
+import (
+	"strings"
+
+	"github.com/yuki/stargrace-framework/controller/stargrace/schema"
+)
 
 type Element struct {
 	node *schema.Node
@@ -302,6 +306,21 @@ func (e *Element) ChartSeries(series []schema.LineChartSeries) *Element {
 
 func (e *Element) ChartThresholds(thresholds []schema.LineChartThreshold) *Element {
 	e.node.Thresholds = copyLineChartThresholds(thresholds)
+	return e
+}
+
+func (e *Element) ChartXAxisMode(value string) *Element {
+	e.node.ChartXAxisMode = strings.TrimSpace(value)
+	return e
+}
+
+func (e *Element) ChartXAxisWindow(value int) *Element {
+	if value <= 0 {
+		e.node.ChartXAxisWindow = nil
+		return e
+	}
+	copied := value
+	e.node.ChartXAxisWindow = &copied
 	return e
 }
 

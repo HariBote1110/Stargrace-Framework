@@ -99,9 +99,13 @@ func TestLineChartWithSeriesCarriesExtendedFields(t *testing.T) {
 	chart := LineChartWithSeries([]schema.LineChartSeries{
 		{Name: "CPU", Values: []float64{40, 60}, Colour: "green"},
 		{Name: "Memory", Values: []float64{55, 58}, Colour: "blue"},
-	}).ChartRange(0, 100).ChartUnit("%").ChartThresholds([]schema.LineChartThreshold{
-		{Value: 80, Label: "High", Colour: "orange"},
-	})
+	}).ChartRange(0, 100).
+		ChartUnit("%").
+		ChartThresholds([]schema.LineChartThreshold{
+			{Value: 80, Label: "High", Colour: "orange"},
+		}).
+		ChartXAxisMode("fixed").
+		ChartXAxisWindow(30)
 
 	if chart == nil || chart.node == nil {
 		t.Fatal("chart should not be nil")
@@ -125,6 +129,14 @@ func TestLineChartWithSeriesCarriesExtendedFields(t *testing.T) {
 
 	if len(chart.node.Thresholds) != 1 {
 		t.Fatalf("unexpected thresholds length: %d", len(chart.node.Thresholds))
+	}
+
+	if chart.node.ChartXAxisMode != "fixed" {
+		t.Fatalf("unexpected chart x axis mode: %s", chart.node.ChartXAxisMode)
+	}
+
+	if chart.node.ChartXAxisWindow == nil || *chart.node.ChartXAxisWindow != 30 {
+		t.Fatalf("unexpected chart x axis window: %+v", chart.node.ChartXAxisWindow)
 	}
 
 	if len(chart.node.Values) != 2 || chart.node.Values[1] != 60 {

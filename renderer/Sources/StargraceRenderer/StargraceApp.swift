@@ -62,6 +62,8 @@ struct ComponentNode: Codable, Sendable {
     let unit: String?
     let series: [LineChartSeries]?
     let thresholds: [LineChartThreshold]?
+    let chartXAxisMode: String?
+    let chartXAxisWindow: Int?
     let action: String?
     let spacing: Double?
     let children: [ComponentNode]?
@@ -94,6 +96,8 @@ struct ComponentNode: Codable, Sendable {
         case unit
         case series
         case thresholds
+        case chartXAxisMode = "chart_x_axis_mode"
+        case chartXAxisWindow = "chart_x_axis_window"
         case action
         case spacing
         case children
@@ -127,6 +131,8 @@ struct ComponentNode: Codable, Sendable {
         unit: String? = nil,
         series: [LineChartSeries]? = nil,
         thresholds: [LineChartThreshold]? = nil,
+        chartXAxisMode: String? = nil,
+        chartXAxisWindow: Int? = nil,
         action: String? = nil,
         spacing: Double? = nil,
         children: [ComponentNode]? = nil,
@@ -158,6 +164,8 @@ struct ComponentNode: Codable, Sendable {
         self.unit = unit
         self.series = series
         self.thresholds = thresholds
+        self.chartXAxisMode = chartXAxisMode
+        self.chartXAxisWindow = chartXAxisWindow
         self.action = action
         self.spacing = spacing
         self.children = children
@@ -1738,6 +1746,11 @@ struct LineChartNodeView: View {
         let colour: Color
     }
 
+    private enum ChartXAxisMode: String {
+        case stretch
+        case fixed
+    }
+
     let node: ComponentNode
 #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -1900,6 +1913,22 @@ struct LineChartNodeView: View {
         isCompactLayout ? 150 : 220
     }
 
+    private var xAxisMode: ChartXAxisMode {
+        let rawValue = node.chartXAxisMode?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+        return ChartXAxisMode(rawValue: rawValue) ?? .stretch
+    }
+
+    private var xAxisWindow: Int {
+        let configured = node.chartXAxisWindow ?? 0
+        if configured > 1 {
+            return configured
+        }
+        let fallback = series.map { $0.values.count }.max() ?? 0
+        return max(fallback, 2)
+    }
+
     private var isCompactLayout: Bool {
 #if os(iOS)
         horizontalSizeClass == .compact
@@ -1914,16 +1943,23 @@ struct LineChartNodeView: View {
         let clampedValue = min(max(value, range.min), range.max)
         let denominatorValue = max(range.max - range.min, 0.0001)
         let normalisedValue = (clampedValue - range.min) / denominatorValue
-
-        if count <= 1 {
-            let y = (1 - CGFloat(normalisedValue)) * safeHeight
-            return CGPoint(x: safeWidth / 2, y: y)
-        }
-
-        let denominator = max(count - 1, 1)
-        let x = CGFloat(index) / CGFloat(denominator) * safeWidth
+        let x = xPosition(for: index, count: count, width: safeWidth)
         let y = (1 - CGFloat(normalisedValue)) * safeHeight
         return CGPoint(x: x, y: y)
+    }
+
+    private func xPosition(for index: Int, count: Int, width: CGFloat) -> CGFloat {
+        let safeIndex = max(index, 0)
+        let denominator: Int
+        switch xAxisMode {
+        case .stretch:
+            denominator = max(count - 1, 1)
+        case .fixed:
+            denominator = max(xAxisWindow - 1, 1)
+        }
+
+        let clampedIndex = min(safeIndex, denominator)
+        return CGFloat(clampedIndex) / CGFloat(denominator) * width
     }
 
     private func linePath(values: [Double], in size: CGSize) -> Path {

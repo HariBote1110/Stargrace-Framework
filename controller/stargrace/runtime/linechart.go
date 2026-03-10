@@ -17,12 +17,19 @@ const (
 	memorySeriesKey          = "memory"
 )
 
+const (
+	LineChartXAxisModeStretch = "stretch"
+	LineChartXAxisModeFixed   = "fixed"
+)
+
 type LineChartApp struct {
 	title        string
 	maxSamples   int
 	minValue     float64
 	maxValue     float64
 	unit         string
+	xAxisMode    string
+	xAxisWindow  int
 	totalSamples int
 	seriesOrder  []string
 	series       map[string]*lineSeriesState
@@ -45,12 +52,14 @@ func NewLineChartApp(title string, maxSamples int) *LineChartApp {
 	}
 
 	app := &LineChartApp{
-		title:      title,
-		maxSamples: maxSamples,
-		minValue:   lineChartMinValue,
-		maxValue:   lineChartMaxValue,
-		unit:       defaultLineChartUnit,
-		series:     make(map[string]*lineSeriesState),
+		title:       title,
+		maxSamples:  maxSamples,
+		minValue:    lineChartMinValue,
+		maxValue:    lineChartMaxValue,
+		unit:        defaultLineChartUnit,
+		xAxisMode:   LineChartXAxisModeStretch,
+		xAxisWindow: maxSamples,
+		series:      make(map[string]*lineSeriesState),
 		thresholds: []schema.LineChartThreshold{
 			{Value: 80, Label: "High", Colour: "orange"},
 			{Value: 95, Label: "Critical", Colour: "red"},
@@ -92,6 +101,33 @@ func (a *LineChartApp) SetThresholds(thresholds []schema.LineChartThreshold) {
 		})
 	}
 	a.thresholds = copied
+}
+
+func (a *LineChartApp) SetXAxisMode(mode string) {
+	switch normaliseLineChartXAxisMode(mode) {
+	case LineChartXAxisModeFixed:
+		a.xAxisMode = LineChartXAxisModeFixed
+	default:
+		a.xAxisMode = LineChartXAxisModeStretch
+	}
+}
+
+func (a *LineChartApp) XAxisMode() string {
+	return a.xAxisMode
+}
+
+func (a *LineChartApp) SetXAxisWindow(window int) {
+	if window <= 1 {
+		return
+	}
+	a.xAxisWindow = window
+}
+
+func (a *LineChartApp) XAxisWindow() int {
+	if a.xAxisWindow <= 1 {
+		return a.maxSamples
+	}
+	return a.xAxisWindow
 }
 
 func (a *LineChartApp) PushSample(value float64) {
@@ -139,12 +175,14 @@ func (a *LineChartApp) buildDocument() schema.Document {
 		ID("line_chart").
 		ChartRange(a.minValue, a.maxValue).
 		ChartUnit(a.unit).
-		ChartThresholds(a.thresholds)
+		ChartThresholds(a.thresholds).
+		ChartXAxisMode(a.XAxisMode()).
+		ChartXAxisWindow(a.XAxisWindow())
 
 	return ui.Document(
 		ui.VStack(
 			ui.Text(a.title).ID("title").Font("bold").Size(22),
-			ui.Text("毎秒ランダム値を更新中 (CPU / Memory)").ID("chart_subtitle").Colour("secondary").Size(13),
+			ui.Text(a.renderSubtitle()).ID("chart_subtitle").Colour("secondary").Size(13),
 			chart.Padding(6),
 			ui.Text(a.renderLatestSummary()).ID("chart_latest").Colour("secondary").Size(12),
 		).ID("root").Spacing(12).Padding(8),
@@ -175,6 +213,14 @@ func (a *LineChartApp) renderLatestSummary() string {
 	}
 
 	return fmt.Sprintf("最新値: %s / サンプル数: %d", latestText, a.totalSamples)
+}
+
+func (a *LineChartApp) renderSubtitle() string {
+	modeLabel := "横軸伸長"
+	if a.XAxisMode() == LineChartXAxisModeFixed {
+		modeLabel = "横軸固定"
+	}
+	return fmt.Sprintf("毎秒ランダム値を更新中 (CPU / Memory) / %s", modeLabel)
 }
 
 func (a *LineChartApp) snapshotSeries() []schema.LineChartSeries {
@@ -237,4 +283,14 @@ func (a *LineChartApp) clampValue(value float64) float64 {
 		return a.maxValue
 	}
 	return value
+}
+
+func normaliseLineChartXAxisMode(mode string) string {
+	trimmed := strings.ToLower(strings.TrimSpace(mode))
+	switch trimmed {
+	case LineChartXAxisModeFixed:
+		return LineChartXAxisModeFixed
+	default:
+		return LineChartXAxisModeStretch
+	}
 }

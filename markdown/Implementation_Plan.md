@@ -1,40 +1,56 @@
-# Implementation Plan: 実用機能強化（第2弾）
+# Implementation Plan: linechart 横軸モード分離
 
 ## 1. スコープ
 
 * 対象:
-  * 検証ノード（validation）と入力検証ユーティリティ
-  * テーマトークン（colour_token）解決
-  * アクセシビリティ属性（label / hint / value）
+  * `linechart` ノードの横軸モード拡張
+  * Controller のモード指定導線（CLI）
+  * Renderer の x 座標計算分岐
+  * 仕様書・検証手順の更新
 * 非対象:
-  * 新規 IPC プロトコル導入
-  * 認証・永続化機能
+  * 新規チャート種別追加（棒/面など）
+  * イベント駆動でのチャート操作 UI 追加
 
 ## 2. 実装方針
 
 ### 2.1 Schema / DSL
 
-* `schema.ComponentType` に `validation` を追加する。
-* `schema.Node` に `colour_token` とアクセシビリティ属性を追加する。
-* `ui` パッケージに `ValidationMessage` と関連チェーン API を追加する。
+* `schema.Node` に以下を追加する。
+  * `chart_x_axis_mode`（`stretch` / `fixed`）
+  * `chart_x_axis_window`（固定モード時の横軸幅）
+* `ui.Element` に以下のチェーン API を追加する。
+  * `ChartXAxisMode(string)`
+  * `ChartXAxisWindow(int)`
 
-### 2.2 Runtime
+### 2.2 Runtime（Controller）
 
-* `runtime.ValidateRequired` と `runtime.ValidateEmail` を追加する。
-* `runtime.WorkbenchApp` にメール入力状態と検証結果を追加する。
-* `settings` 画面へ `TextField` + `ValidationMessage` を組み込み、検証結果を反映する。
+* `LineChartApp` に横軸モード状態を追加する。
+  * 既定値は `stretch`
+  * `SetXAxisMode` と `SetXAxisWindow` を追加
+* `line_chart` ノード生成時に横軸モード情報を常に埋める。
+* サブタイトルへ現在モードを表示し、確認しやすくする。
 
-### 2.3 Renderer
+### 2.3 CLI
 
-* `validation` ノードの描画コンポーネントを追加する。
-* `colour_token` を `Color` へマッピングし、Node スタイル適用で優先解決する。
-* アクセシビリティ属性を `accessibilityLabel` `accessibilityHint` `accessibilityValue` へ反映する。
+* `stargrace-controller` に以下を追加する。
+  * `--chart-x-axis-mode`（`stretch` / `fixed`）
+  * `--chart-x-axis-window`（整数）
+* `--mode` に以下を追加する。
+  * `linechart-fixed`
+  * `linechart-stretch`
 
-### 2.4 テスト
+### 2.4 Renderer
 
-* `ui` の新 DSL テストを追加する。
-* `runtime` の validation テストと `WorkbenchApp` の検証テストを追加する。
-* 既存テストが引き続き成功することを確認する。
+* `ComponentNode` に横軸モード情報を追加する。
+* `LineChartNodeView` の x 座標計算をモード分岐する。
+  * `stretch`: サンプル数に合わせて全幅へ再スケール
+  * `fixed`: 指定ウィンドウ幅を分母にして左端から伸長
+
+### 2.5 テスト
+
+* `ui` テストに横軸モードフィールド保持の検証を追加する。
+* `runtime` テストにモード設定とノード反映の検証を追加する。
+* 既存テストを維持し回帰がないことを確認する。
 
 ## 3. 受け入れ検証
 
@@ -43,10 +59,11 @@
 * 実行確認:
 
 ```bash
-MODE=workbench make dev
+MODE=linechart MESSAGE="Stretch Mode" make dev
+MODE=linechart-fixed MESSAGE="Fixed Mode" make dev
 ```
 
 * 確認項目:
-  * `settings` のメール入力で `validation` が success/error に変化する
-  * テーマトークン指定のテキスト colour がライト/ダークで適切に変化する
-  * アクセシビリティ属性が適用される
+  * `stretch`: サンプル追加ごとに横軸スケールが伸長する
+  * `fixed`: 横軸は固定で、左端から線が伸びる
+  * 既存モードが従来どおり動作する

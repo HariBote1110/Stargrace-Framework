@@ -33,17 +33,19 @@ func main() {
 	socketPath := flag.String("socket", defaultSocketPath, "接続先の Unix Domain Socket パス")
 	eventSocketPath := flag.String("event-socket", defaultEventSocketPath, "イベント受信用 Unix Domain Socket パス")
 	message := flag.String("message", defaultMessage, "表示する本文またはタイトル")
-	mode := flag.String("mode", defaultMode, "送信モード: counter, linechart, dashboard, workbench, render, text")
+	mode := flag.String("mode", defaultMode, "送信モード: counter, linechart, linechart-fixed, linechart-stretch, dashboard, workbench, render, text")
+	chartXAxisMode := flag.String("chart-x-axis-mode", runtime.LineChartXAxisModeStretch, "linechart の横軸モード: stretch, fixed")
+	chartXAxisWindow := flag.Int("chart-x-axis-window", 60, "linechart の横軸サンプル幅")
 	retries := flag.Int("retries", 40, "接続リトライ回数")
 	retryInterval := flag.Duration("retry-interval", 250*time.Millisecond, "接続リトライ間隔")
 	flag.Parse()
 
-	if err := run(*mode, *socketPath, *eventSocketPath, *message, *retries, *retryInterval); err != nil {
+	if err := run(*mode, *socketPath, *eventSocketPath, *message, *chartXAxisMode, *chartXAxisWindow, *retries, *retryInterval); err != nil {
 		log.Fatalf("実行に失敗しました: %v", err)
 	}
 }
 
-func run(mode, socketPath, eventSocketPath, message string, retries int, retryInterval time.Duration) error {
+func run(mode, socketPath, eventSocketPath, message, chartXAxisMode string, chartXAxisWindow, retries int, retryInterval time.Duration) error {
 	switch strings.ToLower(mode) {
 	case "text":
 		if err := sendPayloadWithRetry(socketPath, []byte(message), retries, retryInterval); err != nil {
@@ -64,7 +66,11 @@ func run(mode, socketPath, eventSocketPath, message string, retries int, retryIn
 	case "counter", "interactive":
 		return runCounterMode(socketPath, eventSocketPath, message, retries, retryInterval)
 	case "linechart", "chart":
-		return runLineChartMode(socketPath, message, retries, retryInterval)
+		return runLineChartMode(socketPath, message, chartXAxisMode, chartXAxisWindow, retries, retryInterval)
+	case "linechart-fixed", "chart-fixed":
+		return runLineChartMode(socketPath, message, runtime.LineChartXAxisModeFixed, chartXAxisWindow, retries, retryInterval)
+	case "linechart-stretch", "chart-stretch":
+		return runLineChartMode(socketPath, message, runtime.LineChartXAxisModeStretch, chartXAxisWindow, retries, retryInterval)
 	case "dashboard":
 		return runDashboardMode(socketPath, message, retries, retryInterval)
 	case "workbench":
@@ -172,11 +178,13 @@ func runCounterMode(socketPath, eventSocketPath, title string, retries int, retr
 	})
 }
 
-func runLineChartMode(socketPath, title string, retries int, retryInterval time.Duration) error {
+func runLineChartMode(socketPath, title, xAxisMode string, xAxisWindow, retries int, retryInterval time.Duration) error {
 	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
 	defer sender.Close()
 
 	app := runtime.NewLineChartApp(title, 60)
+	app.SetXAxisMode(xAxisMode)
+	app.SetXAxisWindow(xAxisWindow)
 	random := rand.New(rand.NewSource(time.Now().UnixNano()))
 	cpuValue := 35.0 + random.Float64()*25.0
 	memoryValue := 45.0 + random.Float64()*20.0
@@ -189,7 +197,11 @@ func runLineChartMode(socketPath, title string, retries int, retryInterval time.
 		return fmt.Errorf("linechart 初回レンダリング送信に失敗: %w", err)
 	}
 
-	log.Printf("linechart mode 起動: interval=1s series=cpu,memory")
+	log.Printf(
+		"linechart mode 起動: interval=1s series=cpu,memory x_axis_mode=%s x_axis_window=%d",
+		app.XAxisMode(),
+		app.XAxisWindow(),
+	)
 	updateLoop := runtime.NewPeriodicLoop(time.Second)
 	if err := updateLoop.Run(context.Background(), func() error {
 		cpuValue = nextMetricValue(random, cpuValue, 0, 100, 12)

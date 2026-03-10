@@ -48,6 +48,7 @@ func cloneNode(node *schema.Node) *schema.Node {
 		Colour:             node.Colour,
 		ColourToken:        node.ColourToken,
 		Unit:               node.Unit,
+		ChartXAxisMode:     node.ChartXAxisMode,
 		Action:             node.Action,
 		AccessibilityLabel: node.AccessibilityLabel,
 		AccessibilityHint:  node.AccessibilityHint,
@@ -85,6 +86,10 @@ func cloneNode(node *schema.Node) *schema.Node {
 	if node.Spacing != nil {
 		value := *node.Spacing
 		cloned.Spacing = &value
+	}
+	if node.ChartXAxisWindow != nil {
+		value := *node.ChartXAxisWindow
+		cloned.ChartXAxisWindow = &value
 	}
 	if len(node.Options) > 0 {
 		cloned.Options = make([]schema.SelectOption, 0, len(node.Options))
