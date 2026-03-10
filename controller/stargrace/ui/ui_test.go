@@ -251,3 +251,37 @@ func TestAsyncStateNodeCarriesState(t *testing.T) {
 		t.Fatalf("unexpected text: %s", node.node.Text)
 	}
 }
+
+func TestValidationMessageNodeCarriesLevelAndMessage(t *testing.T) {
+	node := ValidationMessage("error", "メール形式が不正です").ID("email_validation")
+	if node.node.Kind != schema.ComponentValidation {
+		t.Fatalf("unexpected kind: %s", node.node.Kind)
+	}
+	if node.node.State != "error" {
+		t.Fatalf("unexpected state: %s", node.node.State)
+	}
+	if node.node.Text != "メール形式が不正です" {
+		t.Fatalf("unexpected text: %s", node.node.Text)
+	}
+}
+
+func TestThemeAndAccessibilityProperties(t *testing.T) {
+	node := Text("アクセシブル").
+		ColourToken("text.primary").
+		AccessibilityLabel("設定の説明").
+		AccessibilityHint("ダブルタップで詳細表示").
+		AccessibilityValue("有効")
+
+	if node.node.ColourToken != "text.primary" {
+		t.Fatalf("unexpected colour token: %s", node.node.ColourToken)
+	}
+	if node.node.AccessibilityLabel != "設定の説明" {
+		t.Fatalf("unexpected accessibility label: %s", node.node.AccessibilityLabel)
+	}
+	if node.node.AccessibilityHint != "ダブルタップで詳細表示" {
+		t.Fatalf("unexpected accessibility hint: %s", node.node.AccessibilityHint)
+	}
+	if node.node.AccessibilityValue != "有効" {
+		t.Fatalf("unexpected accessibility value: %s", node.node.AccessibilityValue)
+	}
+}

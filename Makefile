@@ -15,7 +15,7 @@ BUNDLE_ID ?= com.yuki.stargrace
 IOS_APP_NAME ?= StargraceRenderer
 IOS_DISPLAY_NAME ?= Stargrace Renderer
 IOS_BUNDLE_ID ?= com.yuki.stargrace.ios
-IOS_VERSION ?= 0.1.0-Beta-1j
+IOS_VERSION ?= 0.1.0-Beta-1k
 IOS_BUILD_NUMBER ?= 1
 IOS_MIN_VERSION ?= 16.0
 

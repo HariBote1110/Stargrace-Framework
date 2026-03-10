@@ -91,12 +91,19 @@ MODE=dashboard MESSAGE="Stargrace Dashboard" make dev
 1. workbench モードで開発起動する。
 
 ```bash
-MODE=workbench MESSAGE=\"Stargrace Workbench\" make dev
+MODE=workbench MESSAGE="Stargrace Workbench" make dev
 ```
 
 2. `Home` `Settings` `Jobs` を切り替え、画面遷移が反映されることを確認する。
 3. `Settings` で `Toggle` `Picker` `Slider` `DatePicker` を操作し、要約表示が更新されることを確認する。
-4. `Jobs` で `開始` `失敗` `成功` を押し、`asyncstate` が `loading` / `error` / `success` に遷移することを確認する。
+4. `Settings` のメール入力へ無効形式（例: `invalid`）を入れて Enter し、`validation` が `error` になることを確認する。
+5. 正しい形式（例: `user@example.com`）で Enter し、`validation` が `success` になることを確認する。
+6. `Jobs` で `開始` `失敗` `成功` を押し、`asyncstate` が `loading` / `error` / `success` に遷移することを確認する。
+
+## テーマトークンとアクセシビリティの確認
+
+1. 外観をライト/ダークで切り替え、`text.primary` `text.secondary` 指定テキストの見え方が保たれることを確認する。
+2. VoiceOver を有効化し、`Settings` の入力要素で label/hint/value が読み上げられることを確認する。
 
 ## インスペクターの確認
 

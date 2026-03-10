@@ -35,20 +35,24 @@ func cloneNode(node *schema.Node) *schema.Node {
 	}
 
 	cloned := &schema.Node{
-		Kind:        node.Kind,
-		ID:          node.ID,
-		Title:       node.Title,
-		Text:        node.Text,
-		Placeholder: node.Placeholder,
-		Value:       node.Value,
-		DateValue:   node.DateValue,
-		State:       node.State,
-		Alignment:   node.Alignment,
-		Font:        node.Font,
-		Colour:      node.Colour,
-		Unit:        node.Unit,
-		Action:      node.Action,
-		Values:      append([]float64(nil), node.Values...),
+		Kind:               node.Kind,
+		ID:                 node.ID,
+		Title:              node.Title,
+		Text:               node.Text,
+		Placeholder:        node.Placeholder,
+		Value:              node.Value,
+		DateValue:          node.DateValue,
+		State:              node.State,
+		Alignment:          node.Alignment,
+		Font:               node.Font,
+		Colour:             node.Colour,
+		ColourToken:        node.ColourToken,
+		Unit:               node.Unit,
+		Action:             node.Action,
+		AccessibilityLabel: node.AccessibilityLabel,
+		AccessibilityHint:  node.AccessibilityHint,
+		AccessibilityValue: node.AccessibilityValue,
+		Values:             append([]float64(nil), node.Values...),
 	}
 	if node.Bool != nil {
 		value := *node.Bool

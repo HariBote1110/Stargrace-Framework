@@ -39,6 +39,9 @@ func TestWorkbenchApplyEventUpdatesSettings(t *testing.T) {
 	if !app.ApplyEvent(schema.Event{Action: ActionSetFontScale, Payload: &schema.EventPayload{Number: &value}}) {
 		t.Fatal("set font scale should be applied")
 	}
+	if !app.ApplyEvent(schema.Event{Action: ActionSetEmail, Value: "hello@example.com"}) {
+		t.Fatal("set email should be applied")
+	}
 
 	document := app.RenderDocument()
 	summary := findNodeByID(document.Root, "settings_summary")
@@ -47,6 +50,14 @@ func TestWorkbenchApplyEventUpdatesSettings(t *testing.T) {
 	}
 	if summary.Text == "" {
 		t.Fatal("summary text should not be empty")
+	}
+
+	validation := findNodeByID(document.Root, "email_validation")
+	if validation == nil {
+		t.Fatal("email_validation should exist")
+	}
+	if validation.State != "success" {
+		t.Fatalf("unexpected validation state: %s", validation.State)
 	}
 }
 
@@ -77,5 +88,21 @@ func TestWorkbenchPatchUsesAutoDiff(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("job_state update should exist")
+	}
+}
+
+func TestWorkbenchEmailValidationFailure(t *testing.T) {
+	app := NewWorkbenchApp("workbench")
+	if !app.ApplyEvent(schema.Event{Action: ActionSetEmail, Value: "invalid"}) {
+		t.Fatal("set email should be applied")
+	}
+
+	document := app.RenderDocument()
+	validation := findNodeByID(document.Root, "email_validation")
+	if validation == nil {
+		t.Fatal("email_validation should exist")
+	}
+	if validation.State != "error" {
+		t.Fatalf("expected error state, got: %s", validation.State)
 	}
 }

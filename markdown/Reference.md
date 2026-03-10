@@ -251,7 +251,7 @@ AltStore で再署名してインストールする前提。
 
 #### Node 共通
 
-* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button` / `navigationstack` / `screen` / `toggle` / `picker` / `slider` / `datepicker` / `asyncstate`
+* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button` / `navigationstack` / `screen` / `toggle` / `picker` / `slider` / `datepicker` / `asyncstate` / `validation`
 * `id`: 任意識別子
 * `title`: 画面タイトル（`screen`）
 * `text`: `text` 本文、`button` ラベル
@@ -270,6 +270,10 @@ AltStore で再署名してインストールする前提。
 * `alignment`: ノード配置（`leading` `centre` `trailing` など）
 * `font`: フォントウェイト（`regular` `medium` `bold` など）
 * `colour`: 前景色（色名または `#RRGGBB` / `#AARRGGBB`）
+* `colour_token`: テーマトークン（例: `text.primary` `status.error`）
+* `accessibility_label`: アクセシビリティ用ラベル
+* `accessibility_hint`: アクセシビリティ用ヒント
+* `accessibility_value`: アクセシビリティ用値
 * `size`: フォントサイズ
 
 #### linechart 拡張
@@ -312,6 +316,7 @@ AltStore で再署名してインストールする前提。
 * `Slider(value, min, max, step float64) *Element`
 * `DatePicker(label, value string) *Element`
 * `AsyncState(state, message string) *Element`
+* `ValidationMessage(state, message string) *Element`
 * `MetricCard(data MetricCardData) *Element`
 * `KeyValueList(items []KeyValueItem) *Element`
 * `ProcessList(items []ProcessItem) *Element`
@@ -338,7 +343,11 @@ AltStore で再署名してインストールする前提。
 * `(*Element).Alignment(value string) *Element`
 * `(*Element).Font(value string) *Element`
 * `(*Element).Colour(value string) *Element`
+* `(*Element).ColourToken(value string) *Element`
 * `(*Element).Size(value float64) *Element`
+* `(*Element).AccessibilityLabel(value string) *Element`
+* `(*Element).AccessibilityHint(value string) *Element`
+* `(*Element).AccessibilityValue(value string) *Element`
 * `(*Element).ChartMin(value float64) *Element`
 * `(*Element).ChartMax(value float64) *Element`
 * `(*Element).ChartRange(min, max float64) *Element`
@@ -414,6 +423,7 @@ doc := ui.Document(root)
 
 * `home` / `settings` / `jobs` の画面遷移を `navigationstack` で切替
 * `settings` で `toggle` / `picker` / `slider` / `datepicker` を操作
+* `settings` のメール入力で `validation` ノードによる required/email 検証を表示
 * `jobs` で `asyncstate` を `idle/loading/success/error` へ遷移
 * 入力イベントは typed payload（`bool` / `number` / `string`）を送信
 

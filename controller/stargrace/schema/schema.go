@@ -26,6 +26,7 @@ const (
 	ComponentSlider          ComponentType = "slider"
 	ComponentDatePicker      ComponentType = "datepicker"
 	ComponentAsyncState      ComponentType = "asyncstate"
+	ComponentValidation      ComponentType = "validation"
 )
 
 type SelectOption struct {
@@ -77,30 +78,34 @@ type LineChartThreshold struct {
 }
 
 type Node struct {
-	Kind        ComponentType        `json:"kind" plist:"kind"`
-	ID          string               `json:"id,omitempty" plist:"id,omitempty"`
-	Title       string               `json:"title,omitempty" plist:"title,omitempty"`
-	Text        string               `json:"text,omitempty" plist:"text,omitempty"`
-	Placeholder string               `json:"placeholder,omitempty" plist:"placeholder,omitempty"`
-	Value       string               `json:"value,omitempty" plist:"value,omitempty"`
-	Bool        *bool                `json:"bool,omitempty" plist:"bool,omitempty"`
-	Number      *float64             `json:"number,omitempty" plist:"number,omitempty"`
-	Step        *float64             `json:"step,omitempty" plist:"step,omitempty"`
-	DateValue   string               `json:"date_value,omitempty" plist:"date_value,omitempty"`
-	State       string               `json:"state,omitempty" plist:"state,omitempty"`
-	Options     []SelectOption       `json:"options,omitempty" plist:"options,omitempty"`
-	Values      []float64            `json:"values,omitempty" plist:"values,omitempty"`
-	Padding     *float64             `json:"padding,omitempty" plist:"padding,omitempty"`
-	Alignment   string               `json:"alignment,omitempty" plist:"alignment,omitempty"`
-	Font        string               `json:"font,omitempty" plist:"font,omitempty"`
-	Colour      string               `json:"colour,omitempty" plist:"colour,omitempty"`
-	Size        *float64             `json:"size,omitempty" plist:"size,omitempty"`
-	Min         *float64             `json:"min,omitempty" plist:"min,omitempty"`
-	Max         *float64             `json:"max,omitempty" plist:"max,omitempty"`
-	Unit        string               `json:"unit,omitempty" plist:"unit,omitempty"`
-	Series      []LineChartSeries    `json:"series,omitempty" plist:"series,omitempty"`
-	Thresholds  []LineChartThreshold `json:"thresholds,omitempty" plist:"thresholds,omitempty"`
-	Action      string               `json:"action,omitempty" plist:"action,omitempty"`
-	Spacing     *float64             `json:"spacing,omitempty" plist:"spacing,omitempty"`
-	Children    []*Node              `json:"children,omitempty" plist:"children,omitempty"`
+	Kind               ComponentType        `json:"kind" plist:"kind"`
+	ID                 string               `json:"id,omitempty" plist:"id,omitempty"`
+	Title              string               `json:"title,omitempty" plist:"title,omitempty"`
+	Text               string               `json:"text,omitempty" plist:"text,omitempty"`
+	Placeholder        string               `json:"placeholder,omitempty" plist:"placeholder,omitempty"`
+	Value              string               `json:"value,omitempty" plist:"value,omitempty"`
+	Bool               *bool                `json:"bool,omitempty" plist:"bool,omitempty"`
+	Number             *float64             `json:"number,omitempty" plist:"number,omitempty"`
+	Step               *float64             `json:"step,omitempty" plist:"step,omitempty"`
+	DateValue          string               `json:"date_value,omitempty" plist:"date_value,omitempty"`
+	State              string               `json:"state,omitempty" plist:"state,omitempty"`
+	Options            []SelectOption       `json:"options,omitempty" plist:"options,omitempty"`
+	Values             []float64            `json:"values,omitempty" plist:"values,omitempty"`
+	Padding            *float64             `json:"padding,omitempty" plist:"padding,omitempty"`
+	Alignment          string               `json:"alignment,omitempty" plist:"alignment,omitempty"`
+	Font               string               `json:"font,omitempty" plist:"font,omitempty"`
+	Colour             string               `json:"colour,omitempty" plist:"colour,omitempty"`
+	ColourToken        string               `json:"colour_token,omitempty" plist:"colour_token,omitempty"`
+	Size               *float64             `json:"size,omitempty" plist:"size,omitempty"`
+	Min                *float64             `json:"min,omitempty" plist:"min,omitempty"`
+	Max                *float64             `json:"max,omitempty" plist:"max,omitempty"`
+	Unit               string               `json:"unit,omitempty" plist:"unit,omitempty"`
+	Series             []LineChartSeries    `json:"series,omitempty" plist:"series,omitempty"`
+	Thresholds         []LineChartThreshold `json:"thresholds,omitempty" plist:"thresholds,omitempty"`
+	Action             string               `json:"action,omitempty" plist:"action,omitempty"`
+	Spacing            *float64             `json:"spacing,omitempty" plist:"spacing,omitempty"`
+	AccessibilityLabel string               `json:"accessibility_label,omitempty" plist:"accessibility_label,omitempty"`
+	AccessibilityHint  string               `json:"accessibility_hint,omitempty" plist:"accessibility_hint,omitempty"`
+	AccessibilityValue string               `json:"accessibility_value,omitempty" plist:"accessibility_value,omitempty"`
+	Children           []*Node              `json:"children,omitempty" plist:"children,omitempty"`
 }

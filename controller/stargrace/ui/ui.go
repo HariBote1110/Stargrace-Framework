@@ -156,6 +156,16 @@ func AsyncState(state, message string) *Element {
 	}
 }
 
+func ValidationMessage(state, message string) *Element {
+	return &Element{
+		node: &schema.Node{
+			Kind:  schema.ComponentValidation,
+			State: state,
+			Text:  message,
+		},
+	}
+}
+
 func (e *Element) ID(value string) *Element {
 	e.node.ID = value
 	return e
@@ -236,8 +246,28 @@ func (e *Element) Colour(value string) *Element {
 	return e
 }
 
+func (e *Element) ColourToken(value string) *Element {
+	e.node.ColourToken = value
+	return e
+}
+
 func (e *Element) Size(value float64) *Element {
 	e.node.Size = &value
+	return e
+}
+
+func (e *Element) AccessibilityLabel(value string) *Element {
+	e.node.AccessibilityLabel = value
+	return e
+}
+
+func (e *Element) AccessibilityHint(value string) *Element {
+	e.node.AccessibilityHint = value
+	return e
+}
+
+func (e *Element) AccessibilityValue(value string) *Element {
+	e.node.AccessibilityValue = value
 	return e
 }
 

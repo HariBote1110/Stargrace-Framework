@@ -15,6 +15,7 @@ const (
 	ActionSetTheme         = "set_theme"
 	ActionSetFontScale     = "set_font_scale"
 	ActionSetReminderDate  = "set_reminder_date"
+	ActionSetEmail         = "set_email"
 	ActionStartJob         = "start_job"
 	ActionFailJob          = "fail_job"
 	ActionResetJob         = "reset_job"
@@ -34,6 +35,9 @@ type WorkbenchApp struct {
 	theme         string
 	fontScale     float64
 	reminderDate  string
+	email         string
+	emailState    string
+	emailMessage  string
 	jobState      string
 	jobMessage    string
 	lastDoc       schema.Document
@@ -52,6 +56,8 @@ func NewWorkbenchApp(title string) *WorkbenchApp {
 		theme:         "system",
 		fontScale:     1,
 		reminderDate:  time.Now().Format("2006-01-02"),
+		emailState:    "idle",
+		emailMessage:  "メールアドレスを入力してください",
 		jobState:      AsyncStateIdle,
 		jobMessage:    "ジョブは未実行です",
 	}
@@ -104,6 +110,16 @@ func (a *WorkbenchApp) ApplyEvent(event schema.Event) bool {
 		}
 		a.reminderDate = value
 		return true
+	case ActionSetEmail:
+		value := strings.TrimSpace(event.Value)
+		if value == "" && event.Payload != nil && event.Payload.String != nil {
+			value = strings.TrimSpace(*event.Payload.String)
+		}
+		a.email = value
+		result := ValidateEmail(value)
+		a.emailState = result.State
+		a.emailMessage = result.Message
+		return true
 	case ActionStartJob:
 		a.jobState = AsyncStateLoading
 		a.jobMessage = "ジョブを処理中です..."
@@ -143,7 +159,8 @@ func (a *WorkbenchApp) buildDocument() schema.Document {
 
 	return ui.Document(
 		ui.VStack(
-			ui.Text(a.title).ID("workbench_title").Font("bold").Size(22),
+			ui.Text(a.title).ID("workbench_title").Font("bold").Size(22).ColourToken("text.primary").
+				AccessibilityLabel("ワークベンチタイトル"),
 			navigation,
 		).ID("root").Spacing(12).Padding(8),
 	)
@@ -152,8 +169,10 @@ func (a *WorkbenchApp) buildDocument() schema.Document {
 func (a *WorkbenchApp) buildHomeScreen() *ui.Element {
 	return ui.Screen("home", "Home",
 		ui.VStack(
-			ui.Text("Routing Preview").Font("medium").Size(14),
-			ui.Text(fmt.Sprintf("現在ルート: %s", a.route)).Colour("secondary").Size(12),
+			ui.Text("Routing Preview").Font("medium").Size(14).ColourToken("text.primary"),
+			ui.Text(fmt.Sprintf("現在ルート: %s", a.route)).ColourToken("text.secondary").Size(12).
+				AccessibilityLabel("現在ルート").
+				AccessibilityValue(a.route),
 		).Spacing(8),
 	)
 }
@@ -161,16 +180,37 @@ func (a *WorkbenchApp) buildHomeScreen() *ui.Element {
 func (a *WorkbenchApp) buildSettingsScreen() *ui.Element {
 	return ui.Screen("settings", "Settings",
 		ui.VStack(
-			ui.Toggle("通知を有効化", a.notifications).ID("toggle_notifications").Action(ActionSetNotifications),
+			ui.Toggle("通知を有効化", a.notifications).
+				ID("toggle_notifications").
+				Action(ActionSetNotifications).
+				AccessibilityLabel("通知設定").
+				AccessibilityHint("オンで通知を有効化します").
+				AccessibilityValue(fmt.Sprintf("%t", a.notifications)),
 			ui.Picker("Theme", a.theme, []schema.SelectOption{
 				{Value: "system", Label: "System"},
 				{Value: "light", Label: "Light"},
 				{Value: "dark", Label: "Dark"},
-			}).ID("theme_picker").Action(ActionSetTheme),
-			ui.Slider(a.fontScale, 0.8, 1.8, 0.1).ID("font_scale").Action(ActionSetFontScale),
-			ui.DatePicker("Reminder Date", a.reminderDate).ID("reminder_date").Action(ActionSetReminderDate),
+			}).ID("theme_picker").Action(ActionSetTheme).AccessibilityLabel("テーマ選択"),
+			ui.Slider(a.fontScale, 0.8, 1.8, 0.1).
+				ID("font_scale").
+				Action(ActionSetFontScale).
+				AccessibilityLabel("フォントスケール").
+				AccessibilityValue(fmt.Sprintf("%.1f", a.fontScale)),
+			ui.DatePicker("Reminder Date", a.reminderDate).
+				ID("reminder_date").
+				Action(ActionSetReminderDate).
+				AccessibilityLabel("リマインド日付"),
+			ui.TextField(a.email).
+				ID("email_input").
+				Placeholder("メールアドレスを入力して Enter").
+				Action(ActionSetEmail).
+				AccessibilityLabel("メールアドレス入力"),
+			ui.ValidationMessage(a.emailState, a.emailMessage).
+				ID("email_validation").
+				AccessibilityLabel("メールアドレス検証結果").
+				AccessibilityValue(a.emailState),
 			ui.Text(fmt.Sprintf("通知: %t / Theme: %s / Scale: %.1f", a.notifications, a.theme, a.fontScale)).
-				ID("settings_summary").Colour("secondary").Size(12),
+				ID("settings_summary").ColourToken("text.secondary").Size(12),
 		).Spacing(10),
 	)
 }

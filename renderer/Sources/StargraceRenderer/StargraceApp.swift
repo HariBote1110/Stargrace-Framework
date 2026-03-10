@@ -35,6 +35,7 @@ enum ComponentKind: String, Codable, Sendable {
     case slider
     case datepicker
     case asyncstate
+    case validation
 }
 
 struct SelectOption: Codable, Sendable {
@@ -68,6 +69,10 @@ struct ComponentNode: Codable, Sendable {
     let alignment: String?
     let font: String?
     let colour: String?
+    let colourToken: String?
+    let accessibilityLabel: String?
+    let accessibilityHint: String?
+    let accessibilityValue: String?
     let size: Double?
 
     private enum CodingKeys: String, CodingKey {
@@ -96,6 +101,10 @@ struct ComponentNode: Codable, Sendable {
         case alignment
         case font
         case colour
+        case colourToken = "colour_token"
+        case accessibilityLabel = "accessibility_label"
+        case accessibilityHint = "accessibility_hint"
+        case accessibilityValue = "accessibility_value"
         case size
     }
 
@@ -125,6 +134,10 @@ struct ComponentNode: Codable, Sendable {
         alignment: String? = nil,
         font: String? = nil,
         colour: String? = nil,
+        colourToken: String? = nil,
+        accessibilityLabel: String? = nil,
+        accessibilityHint: String? = nil,
+        accessibilityValue: String? = nil,
         size: Double? = nil
     ) {
         self.kind = kind
@@ -152,6 +165,10 @@ struct ComponentNode: Codable, Sendable {
         self.alignment = alignment
         self.font = font
         self.colour = colour
+        self.colourToken = colourToken
+        self.accessibilityLabel = accessibilityLabel
+        self.accessibilityHint = accessibilityHint
+        self.accessibilityValue = accessibilityValue
         self.size = size
     }
 }
@@ -917,6 +934,10 @@ final class RendererRuntime: ObservableObject {
             alignment: node.alignment,
             font: node.font,
             colour: node.colour,
+            colourToken: node.colourToken,
+            accessibilityLabel: node.accessibilityLabel,
+            accessibilityHint: node.accessibilityHint,
+            accessibilityValue: node.accessibilityValue,
             size: node.size
         )
     }
@@ -1287,12 +1308,54 @@ struct AsyncStateNodeView: View {
     }
 }
 
+struct ValidationNodeView: View {
+    let node: ComponentNode
+
+    var body: some View {
+        let state = (node.state ?? "idle").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return HStack(spacing: 6) {
+            switch state {
+            case "success":
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            case "warning":
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+            case "error":
+                Image(systemName: "xmark.octagon.fill")
+                    .foregroundStyle(.red)
+            default:
+                Image(systemName: "info.circle")
+                    .foregroundStyle(.secondary)
+            }
+            Text(node.text ?? "")
+                .font(.system(size: 12))
+                .foregroundStyle(colour(for: state))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func colour(for state: String) -> Color {
+        switch state {
+        case "success":
+            return .green
+        case "warning":
+            return .orange
+        case "error":
+            return .red
+        default:
+            return .secondary
+        }
+    }
+}
+
 struct DynamicNodeView: View {
     let node: ComponentNode
     let onAction: (String?, String?, EventPayload?) -> Void
 #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #endif
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         renderNode(node)
@@ -1406,6 +1469,10 @@ struct DynamicNodeView: View {
             baseView = AnyView(
                 AsyncStateNodeView(node: node, onAction: onAction)
             )
+        case .validation:
+            baseView = AnyView(
+                ValidationNodeView(node: node)
+            )
         }
 
         return applyNodeStyle(baseView, node: node)
@@ -1424,7 +1491,7 @@ struct DynamicNodeView: View {
             )
         }
 
-        if let colour = resolveNamedOrHexColour(node.colour) {
+        if let colour = resolveThemeTokenColour(node.colourToken, colourScheme: colorScheme) ?? resolveNamedOrHexColour(node.colour) {
             styledView = AnyView(styledView.foregroundStyle(colour))
         }
 
@@ -1434,6 +1501,16 @@ struct DynamicNodeView: View {
 
         if let alignment = resolvedAlignment(node.alignment) {
             styledView = AnyView(styledView.frame(maxWidth: .infinity, alignment: alignment))
+        }
+
+        if let accessibilityLabel = node.accessibilityLabel, !accessibilityLabel.isEmpty {
+            styledView = AnyView(styledView.accessibilityLabel(Text(accessibilityLabel)))
+        }
+        if let accessibilityHint = node.accessibilityHint, !accessibilityHint.isEmpty {
+            styledView = AnyView(styledView.accessibilityHint(Text(accessibilityHint)))
+        }
+        if let accessibilityValue = node.accessibilityValue, !accessibilityValue.isEmpty {
+            styledView = AnyView(styledView.accessibilityValue(Text(accessibilityValue)))
         }
 
         return styledView
@@ -1576,6 +1653,32 @@ private func resolveNamedOrHexColour(_ rawValue: String?) -> Color? {
         return .primary
     default:
         return parseHexColourValue(normalised)
+    }
+}
+
+private func resolveThemeTokenColour(_ rawValue: String?, colourScheme: ColorScheme) -> Color? {
+    let normalised = rawValue?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .lowercased() ?? ""
+    if normalised.isEmpty {
+        return nil
+    }
+
+    switch normalised {
+    case "text.primary":
+        return colourScheme == .dark ? Color(white: 0.95) : Color(white: 0.12)
+    case "text.secondary":
+        return colourScheme == .dark ? Color(white: 0.74) : Color(white: 0.38)
+    case "status.success":
+        return Color(red: 0.11, green: 0.62, blue: 0.31)
+    case "status.warning":
+        return Color(red: 0.82, green: 0.52, blue: 0.12)
+    case "status.error":
+        return Color(red: 0.78, green: 0.23, blue: 0.20)
+    case "accent":
+        return Color(red: 0.09, green: 0.40, blue: 0.80)
+    default:
+        return nil
     }
 }
 

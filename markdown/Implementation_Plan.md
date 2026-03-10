@@ -1,13 +1,11 @@
-# Implementation Plan: 実用機能強化（第1弾）
+# Implementation Plan: 実用機能強化（第2弾）
 
 ## 1. スコープ
 
 * 対象:
-  * 画面遷移ノードと Router 状態
-  * 入力ノード（toggle / picker / slider / datepicker）
-  * 非同期状態ノード（asyncstate）
-  * 自動 Diff/Patch 生成ユーティリティ
-  * Renderer インスペクター UI
+  * 検証ノード（validation）と入力検証ユーティリティ
+  * テーマトークン（colour_token）解決
+  * アクセシビリティ属性（label / hint / value）
 * 非対象:
   * 新規 IPC プロトコル導入
   * 認証・永続化機能
@@ -16,38 +14,27 @@
 
 ### 2.1 Schema / DSL
 
-* `schema.ComponentType` に新種別を追加する。
-* `schema.Node` に入力系と画面遷移系のフィールドを追加する。
-* `ui` パッケージに `NavigationStack` `Screen` `Toggle` `Picker` `Slider` `DatePicker` `AsyncState` を追加する。
+* `schema.ComponentType` に `validation` を追加する。
+* `schema.Node` に `colour_token` とアクセシビリティ属性を追加する。
+* `ui` パッケージに `ValidationMessage` と関連チェーン API を追加する。
 
 ### 2.2 Runtime
 
-* `runtime.WorkbenchApp` を追加し、以下を状態管理する。
-  * 現在ルート（`home` / `settings` / `jobs`）
-  * 入力状態（toggle, picker, slider, date）
-  * 非同期ジョブ状態（idle/loading/success/error）
-* `--mode workbench` で起動できるように Controller CLI を拡張する。
+* `runtime.ValidateRequired` と `runtime.ValidateEmail` を追加する。
+* `runtime.WorkbenchApp` にメール入力状態と検証結果を追加する。
+* `settings` 画面へ `TextField` + `ValidationMessage` を組み込み、検証結果を反映する。
 
-### 2.3 自動 Diff/Patch
+### 2.3 Renderer
 
-* `runtime.BuildPatchDocument(previous, next)` を実装する。
-* ノード ID をキーに、旧新ツリーの差分を抽出して `PatchDocument` を生成する。
-* `linechart` `dashboard` `workbench` の更新で共通利用する。
+* `validation` ノードの描画コンポーネントを追加する。
+* `colour_token` を `Color` へマッピングし、Node スタイル適用で優先解決する。
+* アクセシビリティ属性を `accessibilityLabel` `accessibilityHint` `accessibilityValue` へ反映する。
 
-### 2.4 Renderer
-
-* 新ノード種別を `DynamicNodeView` で描画する。
-* 入力ノードは `EventMessage` を送信し Controller 側へ値を渡す。
-* インスペクター表示（シート）を追加し、以下を表示する。
-  * 直近 render/patch の概要
-  * 直近イベント送信履歴
-  * 最後に受信した payload の簡易 dump
-
-### 2.5 テスト
+### 2.4 テスト
 
 * `ui` の新 DSL テストを追加する。
-* `runtime` の `WorkbenchApp` と diff 生成テストを追加する。
-* 既存テストの期待値（patch 件数など）を必要に応じて更新する。
+* `runtime` の validation テストと `WorkbenchApp` の検証テストを追加する。
+* 既存テストが引き続き成功することを確認する。
 
 ## 3. 受け入れ検証
 
@@ -60,7 +47,6 @@ MODE=workbench make dev
 ```
 
 * 確認項目:
-  * 画面遷移（home/settings/jobs）
-  * Toggle / Picker / Slider / DatePicker の更新反映
-  * 非同期状態の loading -> success/error 遷移
-  * インスペクターで render/patch/event の履歴確認
+  * `settings` のメール入力で `validation` が success/error に変化する
+  * テーマトークン指定のテキスト colour がライト/ダークで適切に変化する
+  * アクセシビリティ属性が適用される

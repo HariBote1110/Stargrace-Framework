@@ -68,7 +68,7 @@
 
 ### ノード共通
 
-* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button` / `navigationstack` / `screen` / `toggle` / `picker` / `slider` / `datepicker` / `asyncstate`
+* `kind`: `vstack` / `hstack` / `list` / `scrollview` / `linechart` / `text` / `textfield` / `button` / `navigationstack` / `screen` / `toggle` / `picker` / `slider` / `datepicker` / `asyncstate` / `validation`
 * `id`: 任意の識別子
 * `title`: 画面タイトル（`screen`）
 * `spacing`: `vstack` / `hstack` で利用
@@ -87,6 +87,10 @@
 * `alignment`: ノード配置（例: `leading` `centre` `trailing`）
 * `font`: フォントウェイト指定（例: `regular` `medium` `bold`）
 * `colour`: 文字色/前景色（色名または `#RRGGBB` / `#AARRGGBB`）
+* `colour_token`: テーマトークン（例: `text.primary` `status.error`）
+* `accessibility_label`: 補助技術向けラベル
+* `accessibility_hint`: 補助技術向けヒント
+* `accessibility_value`: 補助技術向け現在値
 * `size`: フォントサイズ（任意）
 
 ### linechart 拡張フィールド
