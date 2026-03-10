@@ -293,6 +293,7 @@ AltStore で再署名してインストールする前提。
 * `thresholds`: しきい値線データ配列
 * `chart_x_axis_mode`: 横軸モード（`stretch` / `fixed`）
 * `chart_x_axis_window`: 横軸固定幅サンプル数（`fixed` で利用）
+* `chart_height`: グラフ描画高さ
 
 #### linechart series
 
@@ -365,6 +366,7 @@ AltStore で再署名してインストールする前提。
 * `(*Element).ChartThresholds(thresholds []schema.LineChartThreshold) *Element`
 * `(*Element).ChartXAxisMode(value string) *Element`
 * `(*Element).ChartXAxisWindow(value int) *Element`
+* `(*Element).ChartHeight(value float64) *Element`
 * `(*Element).Child(children ...*Element) *Element`
 
 `Child()` は `nil` 要素を無視して追加します。
@@ -430,14 +432,16 @@ doc := ui.Document(root)
 
 * 初回に全体 `render` を送信
 * 1 秒ごとに CPU/Memory/Disk/Network と統計値を更新
-* CPU グラフは `linechart` の `fixed` 横軸で描画
+* 左カラムに小型グラフ付きタブを表示
+* 右カラムに選択中タブの大型グラフを表示
+* タブ押下イベント（`task_select_*`）で選択対象を切り替え
 * 自動差分で変更ノードのみ `patch` 更新
 
 内部実装:
 
 * `runtime.TaskManagerApp` が疑似メトリクスを生成
 * CPU 履歴は `HistoryBuffer` で固定長保持
-* レイアウトは「左サイド指標 + 右 CPU チャート/統計」の 2 カラム
+* レイアウトは「左タブ群 + 右選択グラフ/統計」の 2 カラム
 
 ## 12. ダッシュボードサンプル仕様
 

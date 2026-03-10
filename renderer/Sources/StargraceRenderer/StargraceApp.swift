@@ -64,6 +64,7 @@ struct ComponentNode: Codable, Sendable {
     let thresholds: [LineChartThreshold]?
     let chartXAxisMode: String?
     let chartXAxisWindow: Int?
+    let chartHeight: Double?
     let action: String?
     let spacing: Double?
     let children: [ComponentNode]?
@@ -98,6 +99,7 @@ struct ComponentNode: Codable, Sendable {
         case thresholds
         case chartXAxisMode = "chart_x_axis_mode"
         case chartXAxisWindow = "chart_x_axis_window"
+        case chartHeight = "chart_height"
         case action
         case spacing
         case children
@@ -133,6 +135,7 @@ struct ComponentNode: Codable, Sendable {
         thresholds: [LineChartThreshold]? = nil,
         chartXAxisMode: String? = nil,
         chartXAxisWindow: Int? = nil,
+        chartHeight: Double? = nil,
         action: String? = nil,
         spacing: Double? = nil,
         children: [ComponentNode]? = nil,
@@ -166,6 +169,7 @@ struct ComponentNode: Codable, Sendable {
         self.thresholds = thresholds
         self.chartXAxisMode = chartXAxisMode
         self.chartXAxisWindow = chartXAxisWindow
+        self.chartHeight = chartHeight
         self.action = action
         self.spacing = spacing
         self.children = children
@@ -1432,7 +1436,20 @@ struct DynamicNodeView: View {
                 TextFieldNodeView(node: node, onAction: onAction)
             )
         case .button:
+            let action = node.action?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased() ?? ""
+            let useBorderedStyle = isCompactLayout || action.hasPrefix("task_select_")
             if isCompactLayout {
+                baseView = AnyView(
+                    Button(node.text ?? "Button") {
+                        onAction(node.action, nil, nil)
+                    }
+                    .buttonStyle(.bordered)
+                )
+                break
+            }
+            if useBorderedStyle {
                 baseView = AnyView(
                     Button(node.text ?? "Button") {
                         onAction(node.action, nil, nil)
@@ -1910,7 +1927,10 @@ struct LineChartNodeView: View {
     }
 
     private var chartHeight: CGFloat {
-        isCompactLayout ? 150 : 220
+        if let configured = node.chartHeight, configured > 0 {
+            return CGFloat(configured)
+        }
+        return isCompactLayout ? 150 : 220
     }
 
     private var xAxisMode: ChartXAxisMode {

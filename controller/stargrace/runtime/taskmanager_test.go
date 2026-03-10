@@ -21,26 +21,55 @@ func TestTaskManagerAppRenderDocument(t *testing.T) {
 		t.Fatal("root should not be nil")
 	}
 
-	chart := findNodeByID(document.Root, "tm_cpu_chart")
-	if chart == nil {
-		t.Fatal("tm_cpu_chart should exist")
+	mainChart := findNodeByID(document.Root, "tm_main_chart")
+	if mainChart == nil {
+		t.Fatal("tm_main_chart should exist")
 	}
-	if chart.Kind != schema.ComponentLine {
-		t.Fatalf("unexpected chart kind: %s", chart.Kind)
+	if mainChart.Kind != schema.ComponentLine {
+		t.Fatalf("unexpected chart kind: %s", mainChart.Kind)
 	}
-	if chart.ChartXAxisMode != LineChartXAxisModeFixed {
-		t.Fatalf("unexpected x axis mode: %s", chart.ChartXAxisMode)
+	if mainChart.ChartXAxisMode != LineChartXAxisModeFixed {
+		t.Fatalf("unexpected x axis mode: %s", mainChart.ChartXAxisMode)
 	}
-	if chart.ChartXAxisWindow == nil || *chart.ChartXAxisWindow != 30 {
-		t.Fatalf("unexpected x axis window: %+v", chart.ChartXAxisWindow)
+	if mainChart.ChartXAxisWindow == nil || *mainChart.ChartXAxisWindow != 30 {
+		t.Fatalf("unexpected x axis window: %+v", mainChart.ChartXAxisWindow)
+	}
+	if mainChart.ChartHeight == nil || *mainChart.ChartHeight != defaultTaskManagerMainChartHeight {
+		t.Fatalf("unexpected chart height: %+v", mainChart.ChartHeight)
 	}
 
-	sidebarCPU := findNodeByID(document.Root, "tm_sidebar_cpu")
-	if sidebarCPU == nil {
-		t.Fatal("tm_sidebar_cpu should exist")
+	miniChart := findNodeByID(document.Root, "tm_tab_chart_cpu")
+	if miniChart == nil {
+		t.Fatal("tm_tab_chart_cpu should exist")
 	}
-	if sidebarCPU.Text == "" {
-		t.Fatal("sidebar cpu text should not be empty")
+	if miniChart.ChartHeight == nil || *miniChart.ChartHeight != defaultTaskManagerMiniChartHeight {
+		t.Fatalf("unexpected mini chart height: %+v", miniChart.ChartHeight)
+	}
+}
+
+func TestTaskManagerAppApplyEventSwitchesMetric(t *testing.T) {
+	app := NewTaskManagerApp("task manager", 20)
+
+	if !app.ApplyEvent(schema.Event{Action: "task_select_memory"}) {
+		t.Fatal("task_select_memory should be handled")
+	}
+
+	document := app.RenderDocument()
+	mainTitle := findNodeByID(document.Root, "tm_main_title")
+	if mainTitle == nil {
+		t.Fatal("tm_main_title should exist")
+	}
+	if mainTitle.Text != "Memory" {
+		t.Fatalf("unexpected main title: %s", mainTitle.Text)
+	}
+
+	if !app.ApplyEvent(schema.Event{Action: ActionTaskSelectMetric, Value: "disk"}) {
+		t.Fatal("task_select_metric with disk should be handled")
+	}
+	document = app.RenderDocument()
+	mainTitle = findNodeByID(document.Root, "tm_main_title")
+	if mainTitle == nil || mainTitle.Text != "Disk" {
+		t.Fatalf("unexpected main title after value switch: %+v", mainTitle)
 	}
 }
 
@@ -48,6 +77,11 @@ func TestTaskManagerAppRenderPatchDocument(t *testing.T) {
 	app := NewTaskManagerApp("task manager", 20)
 	random := rand.New(rand.NewSource(11))
 	app.Update(random)
+	_ = app.RenderDocument()
+
+	if !app.ApplyEvent(schema.Event{Action: "task_select_ethernet"}) {
+		t.Fatal("task_select_ethernet should be handled")
+	}
 
 	patch := app.RenderPatchDocument()
 	if patch.Type != schema.MessageTypePatch {
@@ -62,7 +96,7 @@ func TestTaskManagerAppRenderPatchDocument(t *testing.T) {
 		seen[update.ID] = true
 	}
 
-	if !seen["tm_cpu_chart"] || !seen["tm_sidebar"] || !seen["tm_cpu_stats"] {
+	if !seen["tm_main_title"] || !seen["tm_main_chart"] || !seen["tm_tab_button_ethernet"] {
 		t.Fatalf("required updates missing: %+v", seen)
 	}
 }

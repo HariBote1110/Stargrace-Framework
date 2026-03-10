@@ -324,6 +324,16 @@ func (e *Element) ChartXAxisWindow(value int) *Element {
 	return e
 }
 
+func (e *Element) ChartHeight(value float64) *Element {
+	if value <= 0 {
+		e.node.ChartHeight = nil
+		return e
+	}
+	copied := value
+	e.node.ChartHeight = &copied
+	return e
+}
+
 func (e *Element) Child(children ...*Element) *Element {
 	for _, child := range children {
 		if child == nil || child.node == nil {

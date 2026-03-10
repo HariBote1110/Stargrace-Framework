@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -74,7 +75,7 @@ func run(mode, socketPath, eventSocketPath, message, chartXAxisMode string, char
 	case "dashboard":
 		return runDashboardMode(socketPath, message, retries, retryInterval)
 	case "taskmanager", "tm":
-		return runTaskManagerMode(socketPath, message, retries, retryInterval)
+		return runTaskManagerMode(socketPath, eventSocketPath, message, retries, retryInterval)
 	case "workbench":
 		return runWorkbenchMode(socketPath, eventSocketPath, message, retries, retryInterval)
 	default:
@@ -249,7 +250,7 @@ func runDashboardMode(socketPath, title string, retries int, retryInterval time.
 	return nil
 }
 
-func runTaskManagerMode(socketPath, title string, retries int, retryInterval time.Duration) error {
+func runTaskManagerMode(socketPath, eventSocketPath, title string, retries int, retryInterval time.Duration) error {
 	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
 	defer sender.Close()
 
@@ -260,9 +261,36 @@ func runTaskManagerMode(socketPath, title string, retries int, retryInterval tim
 		return fmt.Errorf("taskmanager 初回レンダリング送信に失敗: %w", err)
 	}
 
-	log.Printf("taskmanager mode 起動: interval=1s")
+	var stateMu sync.Mutex
+	go func() {
+		if err := serveEvents(eventSocketPath, func(event schema.Event) error {
+			stateMu.Lock()
+			defer stateMu.Unlock()
+
+			if !app.ApplyEvent(event) {
+				log.Printf("taskmanager 未対応アクションを受信しました: %s", event.Action)
+				return nil
+			}
+
+			patch := app.RenderPatchDocument()
+			if len(patch.Updates) == 0 {
+				return nil
+			}
+			if err := sender.SendPatch(patch); err != nil {
+				return fmt.Errorf("taskmanager タブ切替送信に失敗: %w", err)
+			}
+			return nil
+		}); err != nil {
+			log.Printf("taskmanager イベントループに失敗: %v", err)
+		}
+	}()
+
+	log.Printf("taskmanager mode 起動: interval=1s event_socket=%s", eventSocketPath)
 	updateLoop := runtime.NewPeriodicLoop(time.Second)
 	if err := updateLoop.Run(context.Background(), func() error {
+		stateMu.Lock()
+		defer stateMu.Unlock()
+
 		app.Update(random)
 		if err := sender.SendPatch(app.RenderPatchDocument()); err != nil {
 			return fmt.Errorf("taskmanager 差分更新送信に失敗: %w", err)

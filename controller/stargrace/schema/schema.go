@@ -104,6 +104,7 @@ type Node struct {
 	Thresholds         []LineChartThreshold `json:"thresholds,omitempty" plist:"thresholds,omitempty"`
 	ChartXAxisMode     string               `json:"chart_x_axis_mode,omitempty" plist:"chart_x_axis_mode,omitempty"`
 	ChartXAxisWindow   *int                 `json:"chart_x_axis_window,omitempty" plist:"chart_x_axis_window,omitempty"`
+	ChartHeight        *float64             `json:"chart_height,omitempty" plist:"chart_height,omitempty"`
 	Action             string               `json:"action,omitempty" plist:"action,omitempty"`
 	Spacing            *float64             `json:"spacing,omitempty" plist:"spacing,omitempty"`
 	AccessibilityLabel string               `json:"accessibility_label,omitempty" plist:"accessibility_label,omitempty"`

@@ -105,7 +105,8 @@ func TestLineChartWithSeriesCarriesExtendedFields(t *testing.T) {
 			{Value: 80, Label: "High", Colour: "orange"},
 		}).
 		ChartXAxisMode("fixed").
-		ChartXAxisWindow(30)
+		ChartXAxisWindow(30).
+		ChartHeight(72)
 
 	if chart == nil || chart.node == nil {
 		t.Fatal("chart should not be nil")
@@ -137,6 +138,10 @@ func TestLineChartWithSeriesCarriesExtendedFields(t *testing.T) {
 
 	if chart.node.ChartXAxisWindow == nil || *chart.node.ChartXAxisWindow != 30 {
 		t.Fatalf("unexpected chart x axis window: %+v", chart.node.ChartXAxisWindow)
+	}
+
+	if chart.node.ChartHeight == nil || *chart.node.ChartHeight != 72 {
+		t.Fatalf("unexpected chart height: %+v", chart.node.ChartHeight)
 	}
 
 	if len(chart.node.Values) != 2 || chart.node.Values[1] != 60 {

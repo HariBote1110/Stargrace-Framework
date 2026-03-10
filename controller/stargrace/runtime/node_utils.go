@@ -91,6 +91,10 @@ func cloneNode(node *schema.Node) *schema.Node {
 		value := *node.ChartXAxisWindow
 		cloned.ChartXAxisWindow = &value
 	}
+	if node.ChartHeight != nil {
+		value := *node.ChartHeight
+		cloned.ChartHeight = &value
+	}
 	if len(node.Options) > 0 {
 		cloned.Options = make([]schema.SelectOption, 0, len(node.Options))
 		for _, option := range node.Options {
