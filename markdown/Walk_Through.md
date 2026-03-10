@@ -74,6 +74,19 @@ MODE=linechart-fixed MESSAGE="Task Manager Style Graph (Fixed Axis)" make dev
 10. `chart_latest` の値表示が単位付きで安定表示されることを確認する。
 11. 反映レート上限を確認したい場合は `STARGRACE_RENDER_MAX_FPS=20` を併用する。
 
+## Task Manager 風サンプルの確認
+
+1. taskmanager モードで開発起動する。
+
+```bash
+MODE=taskmanager MESSAGE="Task Manager Style" make dev
+```
+
+2. 左カラムに `CPU` `Memory` `Disk` `Ethernet` 指標が表示されることを確認する。
+3. 右カラムに CPU グラフ（固定横軸）が表示されることを確認する。
+4. 稼働時間/プロセス/スレッド/ハンドル値が 1 秒ごとに更新されることを確認する。
+5. 初回表示後に `tm_cpu_chart` とサイド指標が差分更新され続けることを確認する。
+
 ## 通信基盤更新の確認
 
 1. `MODE=counter make dev` で起動する。

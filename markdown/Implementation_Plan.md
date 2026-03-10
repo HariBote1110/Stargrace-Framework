@@ -1,56 +1,43 @@
-# Implementation Plan: linechart 横軸モード分離
+# Implementation Plan: Task Manager 風サンプル
 
 ## 1. スコープ
 
 * 対象:
-  * `linechart` ノードの横軸モード拡張
-  * Controller のモード指定導線（CLI）
-  * Renderer の x 座標計算分岐
-  * 仕様書・検証手順の更新
+  * `runtime.TaskManagerApp` の追加
+  * `taskmanager` モードの CLI 組み込み
+  * 仕様書と検証手順の更新
 * 非対象:
-  * 新規チャート種別追加（棒/面など）
-  * イベント駆動でのチャート操作 UI 追加
+  * 実プロセス情報の取得
+  * タスク終了などの操作系機能
 
 ## 2. 実装方針
 
-### 2.1 Schema / DSL
+### 2.1 Runtime
 
-* `schema.Node` に以下を追加する。
-  * `chart_x_axis_mode`（`stretch` / `fixed`）
-  * `chart_x_axis_window`（固定モード時の横軸幅）
-* `ui.Element` に以下のチェーン API を追加する。
-  * `ChartXAxisMode(string)`
-  * `ChartXAxisWindow(int)`
+* `TaskManagerApp` を追加し、以下を保持する。
+  * CPU 利用率履歴（固定横軸チャート）
+  * CPU/Memory/Disk/Network 指標
+  * プロセス/スレッド/ハンドル数などの統計
+* 1 秒ごとに擬似メトリクスを更新し、`patch` 差分送信に適した ID 付きノードを構築する。
 
-### 2.2 Runtime（Controller）
+### 2.2 UI 構成
 
-* `LineChartApp` に横軸モード状態を追加する。
-  * 既定値は `stretch`
-  * `SetXAxisMode` と `SetXAxisWindow` を追加
-* `line_chart` ノード生成時に横軸モード情報を常に埋める。
-* サブタイトルへ現在モードを表示し、確認しやすくする。
+* ルートは「タイトル + 2 カラム」構成とする。
+  * 左: サイド指標
+  * 右: CPU チャートと統計
+* CPU チャートは `linechart` ノードを利用し、`chart_x_axis_mode=fixed` を適用する。
 
 ### 2.3 CLI
 
-* `stargrace-controller` に以下を追加する。
-  * `--chart-x-axis-mode`（`stretch` / `fixed`）
-  * `--chart-x-axis-window`（整数）
-* `--mode` に以下を追加する。
-  * `linechart-fixed`
-  * `linechart-stretch`
+* `stargrace-controller --mode taskmanager` を追加する。
+* `taskmanager` は `dashboard` と同様に「初回 render + 定期 patch」方式で送信する。
 
-### 2.4 Renderer
+### 2.4 テスト
 
-* `ComponentNode` に横軸モード情報を追加する。
-* `LineChartNodeView` の x 座標計算をモード分岐する。
-  * `stretch`: サンプル数に合わせて全幅へ再スケール
-  * `fixed`: 指定ウィンドウ幅を分母にして左端から伸長
-
-### 2.5 テスト
-
-* `ui` テストに横軸モードフィールド保持の検証を追加する。
-* `runtime` テストにモード設定とノード反映の検証を追加する。
-* 既存テストを維持し回帰がないことを確認する。
+* `runtime/taskmanager_test.go` を追加し、以下を確認する。
+  * 描画ドキュメントに必須ノードが存在する
+  * CPU チャートが固定横軸設定を持つ
+  * patch 更新で主要ノード ID が含まれる
 
 ## 3. 受け入れ検証
 
@@ -59,11 +46,10 @@
 * 実行確認:
 
 ```bash
-MODE=linechart MESSAGE="Stretch Mode" make dev
-MODE=linechart-fixed MESSAGE="Fixed Mode" make dev
+MODE=taskmanager MESSAGE="Task Manager Style" make dev
 ```
 
 * 確認項目:
-  * `stretch`: サンプル追加ごとに横軸スケールが伸長する
-  * `fixed`: 横軸は固定で、左端から線が伸びる
-  * 既存モードが従来どおり動作する
+  * サイド指標と CPU チャートが同時表示される
+  * 1 秒ごとに値が更新され続ける
+  * 既存モードに回帰がない

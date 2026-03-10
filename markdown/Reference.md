@@ -74,9 +74,9 @@ AltStore で再署名してインストールする前提。
 * `--event-socket` (default: `/tmp/stargrace-events.sock`)  
   Event 受信待受 UDS
 * `--message` (default: `Stargrace Counter`)  
-  `text`/`render`/`counter`/`linechart*`/`dashboard`/`workbench` モードで利用する表示文字列
+  `text`/`render`/`counter`/`linechart*`/`dashboard`/`taskmanager`/`workbench` モードで利用する表示文字列
 * `--mode` (default: `counter`)  
-  `counter` / `interactive` / `linechart` / `linechart-fixed` / `linechart-stretch` / `dashboard` / `workbench` / `render` / `sdui` / `text`
+  `counter` / `interactive` / `linechart` / `linechart-fixed` / `linechart-stretch` / `dashboard` / `taskmanager` / `workbench` / `render` / `sdui` / `text`
 * `--chart-x-axis-mode` (default: `stretch`)  
   `linechart` 系モードで使う横軸モード（`stretch` / `fixed`）
 * `--chart-x-axis-window` (default: `60`)  
@@ -95,6 +95,7 @@ AltStore で再署名してインストールする前提。
 * `linechart-fixed`: `linechart` と同じだが横軸モードを強制 `fixed`
 * `linechart-stretch`: `linechart` と同じだが横軸モードを強制 `stretch`
 * `dashboard`: 初回は全体 `render`、以後は自動差分生成された `patch` を再送
+* `taskmanager`: Task Manager 風レイアウトを初回 `render` + 定期 `patch` で更新
 * `workbench`: 画面遷移・入力拡張・非同期状態を持つ統合サンプル
 
 ### 5.3 イベント受信仕様
@@ -423,7 +424,22 @@ doc := ui.Document(root)
 * 更新ループは `PeriodicLoop` で 1 秒間隔実行
 * 値表示は `FormatValueWithUnit` で統一フォーマット
 
-## 11. ダッシュボードサンプル仕様
+## 11. Task Manager サンプル仕様
+
+`--mode taskmanager` が提供する挙動:
+
+* 初回に全体 `render` を送信
+* 1 秒ごとに CPU/Memory/Disk/Network と統計値を更新
+* CPU グラフは `linechart` の `fixed` 横軸で描画
+* 自動差分で変更ノードのみ `patch` 更新
+
+内部実装:
+
+* `runtime.TaskManagerApp` が疑似メトリクスを生成
+* CPU 履歴は `HistoryBuffer` で固定長保持
+* レイアウトは「左サイド指標 + 右 CPU チャート/統計」の 2 カラム
+
+## 12. ダッシュボードサンプル仕様
 
 `--mode dashboard` が提供する挙動:
 
@@ -432,7 +448,7 @@ doc := ui.Document(root)
 * 自動差分で変更ノードのみ `patch` 更新
 * 標準コンポーネント `MetricCard` `KeyValueList` `ProcessList` を利用
 
-## 12. Workbench サンプル仕様
+## 13. Workbench サンプル仕様
 
 `--mode workbench` が提供する挙動:
 
@@ -442,7 +458,7 @@ doc := ui.Document(root)
 * `jobs` で `asyncstate` を `idle/loading/success/error` へ遷移
 * 入力イベントは typed payload（`bool` / `number` / `string`）を送信
 
-## 13. `.app` バンドル構成
+## 14. `.app` バンドル構成
 
 `make bundle-app` 実行時の出力:
 
