@@ -62,6 +62,8 @@ struct ComponentNode: Codable, Sendable {
     let unit: String?
     let series: [LineChartSeries]?
     let thresholds: [LineChartThreshold]?
+    let chartXAxisMode: String?
+    let chartXAxisWindow: Int?
     let action: String?
     let spacing: Double?
     let children: [ComponentNode]?
@@ -94,6 +96,8 @@ struct ComponentNode: Codable, Sendable {
         case unit
         case series
         case thresholds
+        case chartXAxisMode = "chart_x_axis_mode"
+        case chartXAxisWindow = "chart_x_axis_window"
         case action
         case spacing
         case children
@@ -127,6 +131,8 @@ struct ComponentNode: Codable, Sendable {
         unit: String? = nil,
         series: [LineChartSeries]? = nil,
         thresholds: [LineChartThreshold]? = nil,
+        chartXAxisMode: String? = nil,
+        chartXAxisWindow: Int? = nil,
         action: String? = nil,
         spacing: Double? = nil,
         children: [ComponentNode]? = nil,
@@ -158,6 +164,8 @@ struct ComponentNode: Codable, Sendable {
         self.unit = unit
         self.series = series
         self.thresholds = thresholds
+        self.chartXAxisMode = chartXAxisMode
+        self.chartXAxisWindow = chartXAxisWindow
         self.action = action
         self.spacing = spacing
         self.children = children
@@ -248,6 +256,7 @@ enum AppearanceMode: String, CaseIterable {
 enum RuntimeTransportMode: String {
     case auto
     case socket
+    case tcp
     case embedded
 
     static func resolve(environment: [String: String]) -> RuntimeTransportMode {
@@ -272,6 +281,8 @@ enum RuntimeTransportMode: String {
             return "auto"
         case .socket:
             return "socket"
+        case .tcp:
+            return "tcp"
         case .embedded:
             return "embedded"
         }
@@ -411,7 +422,7 @@ final class EmbeddedCounterController {
     }
 
     private let title: String
-    private let encoder: PropertyListEncoder
+    private let encoder = JSONEncoder()
     private var counter = 0
     private var notes = ["Stargrace Framework", "Phase 4"]
     private var eventLog: [String] = []
@@ -419,9 +430,6 @@ final class EmbeddedCounterController {
 
     init(title: String) {
         self.title = title.isEmpty ? "Stargrace Counter" : title
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        self.encoder = encoder
     }
 
     func start(onPayload: @escaping (Data) -> Void) throws {
@@ -572,7 +580,9 @@ final class RendererRuntime: ObservableObject {
 
     private let transportMode: RuntimeTransportMode
     private let server: UnixSocketServer?
+    private let tcpServer: TCPSocketServer?
     private let eventForwarder: EventForwarder?
+    private let tcpEventForwarder: TCPEventForwarder?
     private let embeddedController: EmbeddedCounterController?
 #if os(macOS)
     private let bootstrapper: ControllerBootstrapper?
@@ -589,6 +599,7 @@ final class RendererRuntime: ObservableObject {
         let configuredSocketPath = env["STARGRACE_SOCKET_PATH"] ?? "/tmp/stargrace.sock"
         let configuredEventSocketPath = env["STARGRACE_EVENT_SOCKET_PATH"] ?? "/tmp/stargrace-events.sock"
         let launchMessage = env["STARGRACE_BOOTSTRAP_MESSAGE"] ?? "Stargrace Counter"
+        let tcpPort = Int(env["STARGRACE_TCP_PORT"] ?? "19800") ?? 19800
         let resolvedTransportMode = RuntimeTransportMode.resolve(environment: env)
 
         socketPath = configuredSocketPath
@@ -601,6 +612,17 @@ final class RendererRuntime: ObservableObject {
         case .socket:
             server = UnixSocketServer(socketPath: configuredSocketPath)
             eventForwarder = EventForwarder(socketPath: configuredEventSocketPath)
+            tcpServer = nil
+            tcpEventForwarder = nil
+            embeddedController = nil
+#if os(macOS)
+            bootstrapper = ControllerBootstrapper()
+#endif
+        case .tcp:
+            tcpServer = TCPSocketServer(port: tcpPort)
+            tcpEventForwarder = TCPEventForwarder(host: "127.0.0.1", port: tcpPort + 1)
+            server = nil
+            eventForwarder = nil
             embeddedController = nil
 #if os(macOS)
             bootstrapper = ControllerBootstrapper()
@@ -608,6 +630,8 @@ final class RendererRuntime: ObservableObject {
         case .embedded, .auto:
             server = nil
             eventForwarder = nil
+            tcpServer = nil
+            tcpEventForwarder = nil
             embeddedController = EmbeddedCounterController(title: launchMessage)
 #if os(macOS)
             bootstrapper = nil
@@ -642,6 +666,28 @@ final class RendererRuntime: ObservableObject {
 
 #if os(macOS)
             bootstrapper?.launchIfConfigured(socketPath: socketPath, eventSocketPath: eventSocketPath)
+#endif
+
+        case .tcp:
+            guard let tcpServer else {
+                statusMessage = "TCP backend の初期化に失敗しました"
+                return
+            }
+
+            do {
+                try tcpServer.start { [weak self] incomingPayload in
+                    Task { @MainActor in
+                        self?.enqueueIncomingPayload(incomingPayload)
+                    }
+                }
+                statusMessage = "TCP 接続待機中: port \(tcpServer.port)"
+            } catch {
+                statusMessage = "TCP 起動に失敗: \(error.localizedDescription)"
+                return
+            }
+
+#if os(macOS)
+            bootstrapper?.launchIfConfigured(socketPath: socketPath, eventSocketPath: eventSocketPath, transport: "tcp", port: tcpServer.port)
 #endif
 
         case .embedded, .auto:
@@ -689,6 +735,27 @@ final class RendererRuntime: ObservableObject {
             } catch {
                 lastAction = "イベント送信失敗: \(action)"
                 statusMessage = "イベント送信に失敗: \(error.localizedDescription)"
+            }
+
+        case .tcp:
+            guard let tcpEventForwarder else {
+                lastAction = "イベント送信失敗: \(action)"
+                statusMessage = "TCP backend の初期化に失敗しました"
+                return
+            }
+
+            do {
+                try tcpEventForwarder.sendAction(action, value: value, payload: payload)
+                if let value, !value.isEmpty {
+                    lastAction = "イベント送信: \(action) [\(value)]"
+                } else {
+                    lastAction = "イベント送信: \(action)"
+                }
+                appendInspectorEvent(lastAction ?? action)
+                statusMessage = "イベントを送信しました (TCP)"
+            } catch {
+                lastAction = "イベント送信失敗: \(action)"
+                statusMessage = "TCP イベント送信に失敗: \(error.localizedDescription)"
             }
 
         case .embedded, .auto:
@@ -835,7 +902,7 @@ final class RendererRuntime: ObservableObject {
 
     nonisolated private static func decodeIncomingPayload(_ incomingPayload: Data) async -> DecodedPayload {
         await Task.detached(priority: .userInitiated) {
-            let decoder = PropertyListDecoder()
+            let decoder = JSONDecoder()
             if let decodedDocument = try? decoder.decode(RenderDocument.self, from: incomingPayload),
                decodedDocument.type == "render",
                decodedDocument.root != nil {
@@ -1738,6 +1805,11 @@ struct LineChartNodeView: View {
         let colour: Color
     }
 
+    private enum ChartXAxisMode: String {
+        case stretch
+        case fixed
+    }
+
     let node: ComponentNode
 #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -1900,6 +1972,22 @@ struct LineChartNodeView: View {
         isCompactLayout ? 150 : 220
     }
 
+    private var xAxisMode: ChartXAxisMode {
+        let rawValue = node.chartXAxisMode?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+        return ChartXAxisMode(rawValue: rawValue) ?? .stretch
+    }
+
+    private var xAxisWindow: Int {
+        let configured = node.chartXAxisWindow ?? 0
+        if configured > 1 {
+            return configured
+        }
+        let fallback = series.map { $0.values.count }.max() ?? 0
+        return max(fallback, 2)
+    }
+
     private var isCompactLayout: Bool {
 #if os(iOS)
         horizontalSizeClass == .compact
@@ -1914,16 +2002,23 @@ struct LineChartNodeView: View {
         let clampedValue = min(max(value, range.min), range.max)
         let denominatorValue = max(range.max - range.min, 0.0001)
         let normalisedValue = (clampedValue - range.min) / denominatorValue
-
-        if count <= 1 {
-            let y = (1 - CGFloat(normalisedValue)) * safeHeight
-            return CGPoint(x: safeWidth / 2, y: y)
-        }
-
-        let denominator = max(count - 1, 1)
-        let x = CGFloat(index) / CGFloat(denominator) * safeWidth
+        let x = xPosition(for: index, count: count, width: safeWidth)
         let y = (1 - CGFloat(normalisedValue)) * safeHeight
         return CGPoint(x: x, y: y)
+    }
+
+    private func xPosition(for index: Int, count: Int, width: CGFloat) -> CGFloat {
+        let safeIndex = max(index, 0)
+        let denominator: Int
+        switch xAxisMode {
+        case .stretch:
+            denominator = max(count - 1, 1)
+        case .fixed:
+            denominator = max(xAxisWindow - 1, 1)
+        }
+
+        let clampedIndex = min(safeIndex, denominator)
+        return CGFloat(clampedIndex) / CGFloat(denominator) * width
     }
 
     private func linePath(values: [Double], in size: CGSize) -> Path {
@@ -2100,7 +2195,7 @@ struct StargraceRendererApp: App {
 final class ControllerBootstrapper {
     private var process: Process?
 
-    func launchIfConfigured(socketPath: String, eventSocketPath: String) {
+    func launchIfConfigured(socketPath: String, eventSocketPath: String, transport: String = "unix", port: Int = 19800) {
         let env = ProcessInfo.processInfo.environment
         guard let executablePath = resolveControllerPath(environment: env) else {
             NSLog("Controller を検出できなかったため起動を省略します")
@@ -2110,14 +2205,20 @@ final class ControllerBootstrapper {
         let launchMessage = env["STARGRACE_BOOTSTRAP_MESSAGE"] ?? "Stargrace Counter"
         let launchMode = env["STARGRACE_BOOTSTRAP_MODE"] ?? "counter"
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = [
+        var arguments = [
             "--socket", socketPath,
             "--event-socket", eventSocketPath,
             "--message", launchMessage,
             "--mode", launchMode,
+            "--transport", transport,
         ]
+        if transport == "tcp" {
+            arguments += ["--port", String(port)]
+        }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executablePath)
+        process.arguments = arguments
 
         let stdioPipe = Pipe()
         process.standardOutput = stdioPipe
@@ -2205,15 +2306,12 @@ enum EventForwarderError: LocalizedError {
 
 final class EventForwarder {
     private let socketPath: String
-    private let encoder: PropertyListEncoder
+    private let encoder = JSONEncoder()
     private let queue = DispatchQueue(label: "stargrace.renderer.event")
     private var socketFD: Int32 = -1
 
     init(socketPath: String) {
         self.socketPath = socketPath
-        let encoder = PropertyListEncoder()
-        encoder.outputFormat = .binary
-        self.encoder = encoder
     }
 
     func sendAction(_ action: String, value: String? = nil, payload: EventPayload? = nil) throws {
@@ -2564,5 +2662,308 @@ final class UnixSocketServer: @unchecked Sendable {
             UInt32(header[2]) << 8 |
             UInt32(header[3])
         return Int(length)
+    }
+}
+
+// MARK: - TCP Transport
+
+enum TCPSocketServerError: LocalizedError {
+    case socketCreationFailed(code: Int32)
+    case bindFailed(code: Int32)
+    case listenFailed(code: Int32)
+
+    var errorDescription: String? {
+        switch self {
+        case let .socketCreationFailed(code):
+            return "TCP socket 作成に失敗しました (errno=\(code))"
+        case let .bindFailed(code):
+            return "TCP bind に失敗しました (errno=\(code))"
+        case let .listenFailed(code):
+            return "TCP listen に失敗しました (errno=\(code))"
+        }
+    }
+}
+
+final class TCPSocketServer: @unchecked Sendable {
+    let port: Int
+    private let queue = DispatchQueue(label: "stargrace.renderer.tcp")
+    private var serverFD: Int32 = -1
+    private var isRunning = false
+
+    init(port: Int) {
+        self.port = port
+    }
+
+    func start(onMessage: @escaping @Sendable (Data) -> Void) throws {
+        guard !isRunning else {
+            return
+        }
+        isRunning = true
+
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw TCPSocketServerError.socketCreationFailed(code: errno)
+        }
+
+        var reuse: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
+
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = UInt16(port).bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+
+        let bindResult = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPointer in
+                bind(fd, sockaddrPointer, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+
+        guard bindResult == 0 else {
+            close(fd)
+            throw TCPSocketServerError.bindFailed(code: errno)
+        }
+
+        guard listen(fd, SOMAXCONN) == 0 else {
+            close(fd)
+            throw TCPSocketServerError.listenFailed(code: errno)
+        }
+
+        serverFD = fd
+
+        queue.async { [weak self] in
+            self?.acceptLoop(onMessage: onMessage)
+        }
+    }
+
+    private func acceptLoop(onMessage: @escaping @Sendable (Data) -> Void) {
+        while isRunning {
+            let clientFD = accept(serverFD, nil, nil)
+            if clientFD < 0 {
+                if isRunning && errno != EINTR {
+                    NSLog("TCP accept 失敗: errno=%d", errno)
+                }
+                continue
+            }
+
+            consumeTCPClientMessages(clientFD, onMessage: onMessage)
+            close(clientFD)
+        }
+    }
+
+    private func consumeTCPClientMessages(_ clientFD: Int32, onMessage: @escaping @Sendable (Data) -> Void) {
+        var hasProcessedFrame = false
+
+        while true {
+            let headerResult = readExactTCP(from: clientFD, count: socketFrameHeaderSize)
+            switch headerResult {
+            case .eof:
+                return
+            case .failure:
+                return
+            case let .partial(partialHeader):
+                if !hasProcessedFrame {
+                    var legacyPayload = partialHeader
+                    legacyPayload.append(contentsOf: readRemainingTCP(from: clientFD))
+                    if !legacyPayload.isEmpty {
+                        onMessage(Data(legacyPayload))
+                    }
+                }
+                return
+            case let .bytes(header):
+                let frameLength = decodeTCPFrameLength(header)
+                guard frameLength > 0, frameLength <= socketMaxFramePayloadSize else {
+                    if !hasProcessedFrame {
+                        var legacyPayload = header
+                        legacyPayload.append(contentsOf: readRemainingTCP(from: clientFD))
+                        if !legacyPayload.isEmpty {
+                            onMessage(Data(legacyPayload))
+                        }
+                    }
+                    return
+                }
+
+                switch readExactTCP(from: clientFD, count: frameLength) {
+                case let .bytes(payload):
+                    hasProcessedFrame = true
+                    onMessage(Data(payload))
+                default:
+                    return
+                }
+            }
+        }
+    }
+
+    func stop() {
+        isRunning = false
+        if serverFD >= 0 {
+            close(serverFD)
+            serverFD = -1
+        }
+    }
+
+    private enum TCPReadResult {
+        case bytes([UInt8])
+        case partial([UInt8])
+        case eof
+        case failure(Int32)
+    }
+
+    private func readExactTCP(from fd: Int32, count: Int) -> TCPReadResult {
+        if count <= 0 { return .bytes([]) }
+        var buffer = [UInt8](repeating: 0, count: count)
+        var offset = 0
+        while offset < count {
+            let readCount = buffer.withUnsafeMutableBytes { rawBuffer -> Int in
+                guard let baseAddress = rawBuffer.baseAddress else { return -1 }
+                return read(fd, baseAddress.advanced(by: offset), count - offset)
+            }
+            if readCount > 0 { offset += readCount; continue }
+            if readCount == 0 {
+                return offset == 0 ? .eof : .partial(Array(buffer[0..<offset]))
+            }
+            if errno == EINTR { continue }
+            return .failure(errno)
+        }
+        return .bytes(buffer)
+    }
+
+    private func readRemainingTCP(from fd: Int32) -> [UInt8] {
+        var result: [UInt8] = []
+        var chunk = [UInt8](repeating: 0, count: 4096)
+        while true {
+            let n = chunk.withUnsafeMutableBytes { rawBuffer -> Int in
+                guard let base = rawBuffer.baseAddress else { return -1 }
+                return read(fd, base, 4096)
+            }
+            if n <= 0 { break }
+            result.append(contentsOf: chunk[0..<n])
+        }
+        return result
+    }
+
+    private func decodeTCPFrameLength(_ header: [UInt8]) -> Int {
+        guard header.count == socketFrameHeaderSize else { return -1 }
+        let length = UInt32(header[0]) << 24 |
+            UInt32(header[1]) << 16 |
+            UInt32(header[2]) << 8 |
+            UInt32(header[3])
+        return Int(length)
+    }
+}
+
+enum TCPEventForwarderError: LocalizedError {
+    case connectionFailed(code: Int32)
+    case writeFailed(code: Int32)
+    case invalidPayloadSize(size: Int)
+
+    var errorDescription: String? {
+        switch self {
+        case let .connectionFailed(code):
+            return "TCP event 接続に失敗しました (errno=\(code))"
+        case let .writeFailed(code):
+            return "TCP event 送信に失敗しました (errno=\(code))"
+        case let .invalidPayloadSize(size):
+            return "不正なペイロードサイズです: \(size)"
+        }
+    }
+}
+
+final class TCPEventForwarder {
+    private let host: String
+    private let port: Int
+    private let encoder = JSONEncoder()
+    private let queue = DispatchQueue(label: "stargrace.renderer.tcp.event")
+    private var socketFD: Int32 = -1
+
+    init(host: String, port: Int) {
+        self.host = host
+        self.port = port
+    }
+
+    func sendAction(_ action: String, value: String? = nil, payload: EventPayload? = nil) throws {
+        let event = EventMessage(action: action, value: value, payload: payload)
+        let payload = try encoder.encode(event)
+        try queue.sync {
+            try sendLocked(payload)
+        }
+    }
+
+    private func sendLocked(_ payload: Data) throws {
+        guard !payload.isEmpty, payload.count <= socketMaxFramePayloadSize else {
+            throw TCPEventForwarderError.invalidPayloadSize(size: payload.count)
+        }
+
+        try ensureConnectionLocked()
+        if (try? writeFrameLocked(payload)) != nil {
+            return
+        }
+
+        closeConnectionLocked()
+        try ensureConnectionLocked()
+        _ = try writeFrameLocked(payload)
+    }
+
+    private func ensureConnectionLocked() throws {
+        guard socketFD < 0 else { return }
+
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else {
+            throw TCPEventForwarderError.connectionFailed(code: errno)
+        }
+
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = UInt16(port).bigEndian
+        address.sin_addr.s_addr = inet_addr(host)
+
+        let connectResult = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPointer in
+                connect(fd, sockaddrPointer, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+
+        guard connectResult == 0 else {
+            close(fd)
+            throw TCPEventForwarderError.connectionFailed(code: errno)
+        }
+
+        socketFD = fd
+    }
+
+    @discardableResult
+    private func writeFrameLocked(_ payload: Data) throws -> Bool {
+        var frameSize = UInt32(payload.count).bigEndian
+        let header = withUnsafeBytes(of: &frameSize) { Data($0) }
+        try writeAllLocked(header)
+        try writeAllLocked(payload)
+        return true
+    }
+
+    private func writeAllLocked(_ payload: Data) throws {
+        let didWriteAll = payload.withUnsafeBytes { rawBuffer -> Bool in
+            guard let baseAddress = rawBuffer.baseAddress else { return false }
+            var offset = 0
+            while offset < payload.count {
+                let written = write(socketFD, baseAddress.advanced(by: offset), payload.count - offset)
+                if written <= 0 { return false }
+                offset += written
+            }
+            return true
+        }
+        guard didWriteAll else {
+            throw TCPEventForwarderError.writeFailed(code: errno)
+        }
+    }
+
+    private func closeConnectionLocked() {
+        guard socketFD >= 0 else { return }
+        _ = shutdown(socketFD, SHUT_RDWR)
+        close(socketFD)
+        socketFD = -1
+    }
+
+    deinit {
+        queue.sync { closeConnectionLocked() }
     }
 }

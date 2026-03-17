@@ -2,22 +2,22 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"math/rand"
 	"net"
 	"testing"
 
 	"github.com/yuki/stargrace-framework/controller/stargrace/schema"
-	"howett.net/plist"
 )
 
 func TestParseEventWithEventPlist(t *testing.T) {
-	payload, err := plist.Marshal(schema.Event{
+	payload, err := json.Marshal(schema.Event{
 		Type:   schema.MessageTypeEvent,
 		Action: "increment",
 		Value:  "x",
-	}, plist.BinaryFormat)
+	})
 	if err != nil {
-		t.Fatalf("plist payload 作成に失敗しました: %v", err)
+		t.Fatalf("JSON payload 作成に失敗しました: %v", err)
 	}
 
 	event, err := parseEventPayload(payload)
@@ -36,15 +36,15 @@ func TestParseEventWithEventPlist(t *testing.T) {
 
 func TestParseEventWithTypedPayload(t *testing.T) {
 	value := "typed"
-	payload, err := plist.Marshal(schema.Event{
+	payload, err := json.Marshal(schema.Event{
 		Type:   schema.MessageTypeEvent,
 		Action: "add_note",
 		Payload: &schema.EventPayload{
 			String: &value,
 		},
-	}, plist.BinaryFormat)
+	})
 	if err != nil {
-		t.Fatalf("plist payload 作成に失敗しました: %v", err)
+		t.Fatalf("JSON payload 作成に失敗しました: %v", err)
 	}
 
 	event, err := parseEventPayload(payload)
@@ -62,12 +62,12 @@ func TestParseEventWithTypedPayload(t *testing.T) {
 }
 
 func TestParseEventRejectsInvalidType(t *testing.T) {
-	payload, err := plist.Marshal(schema.Event{
+	payload, err := json.Marshal(schema.Event{
 		Type:   schema.MessageTypeRender,
 		Action: "increment",
-	}, plist.BinaryFormat)
+	})
 	if err != nil {
-		t.Fatalf("plist payload 作成に失敗しました: %v", err)
+		t.Fatalf("JSON payload 作成に失敗しました: %v", err)
 	}
 
 	_, err = parseEventPayload(payload)
@@ -97,7 +97,7 @@ func TestSendRenderDocumentMarshals(t *testing.T) {
 	}
 
 	// ここでは marshal 経路の健全性だけを確認するため、空ソケット指定で失敗を期待する。
-	if err := sendRenderDocument("", document, 0, 0); err == nil {
+	if err := sendRenderDocument("unix", "", 0, document, 0, 0); err == nil {
 		t.Fatal("ソケットエラーを検出できていません")
 	}
 }

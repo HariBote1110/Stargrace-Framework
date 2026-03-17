@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,15 +11,14 @@ import (
 	"log"
 	"math/rand"
 	"net"
-	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/yuki/stargrace-framework/controller/stargrace/runtime"
 	"github.com/yuki/stargrace-framework/controller/stargrace/schema"
+	"github.com/yuki/stargrace-framework/controller/stargrace/transport"
 	"github.com/yuki/stargrace-framework/controller/stargrace/ui"
-	"howett.net/plist"
 )
 
 const (
@@ -26,82 +26,149 @@ const (
 	defaultEventSocketPath = "/tmp/stargrace-events.sock"
 	defaultMessage         = "Stargrace Counter"
 	defaultMode            = "counter"
+	defaultTransport       = "unix"
+	defaultPort            = 19800
 	maxFramePayloadSize    = 16 * 1024 * 1024
 )
 
 func main() {
 	socketPath := flag.String("socket", defaultSocketPath, "接続先の Unix Domain Socket パス")
 	eventSocketPath := flag.String("event-socket", defaultEventSocketPath, "イベント受信用 Unix Domain Socket パス")
+	transportMode := flag.String("transport", defaultTransport, "通信モード: unix, tcp")
+	port := flag.Int("port", defaultPort, "TCP モード時のレンダーポート (イベントポートは +1)")
 	message := flag.String("message", defaultMessage, "表示する本文またはタイトル")
-	mode := flag.String("mode", defaultMode, "送信モード: counter, linechart, dashboard, workbench, render, text")
+	mode := flag.String("mode", defaultMode, "送信モード: counter, linechart, linechart-fixed, linechart-stretch, dashboard, workbench, render, text")
+	chartXAxisMode := flag.String("chart-x-axis-mode", runtime.LineChartXAxisModeStretch, "linechart の横軸モード: stretch, fixed")
+	chartXAxisWindow := flag.Int("chart-x-axis-window", 60, "linechart の横軸サンプル幅")
 	retries := flag.Int("retries", 40, "接続リトライ回数")
 	retryInterval := flag.Duration("retry-interval", 250*time.Millisecond, "接続リトライ間隔")
 	flag.Parse()
 
-	if err := run(*mode, *socketPath, *eventSocketPath, *message, *retries, *retryInterval); err != nil {
+	cfg := runConfig{
+		mode:            *mode,
+		socketPath:      *socketPath,
+		eventSocketPath: *eventSocketPath,
+		transportMode:   *transportMode,
+		port:            *port,
+		message:         *message,
+		chartXAxisMode:  *chartXAxisMode,
+		chartXAxisWindow: *chartXAxisWindow,
+		retries:         *retries,
+		retryInterval:   *retryInterval,
+	}
+
+	if err := run(cfg); err != nil {
 		log.Fatalf("実行に失敗しました: %v", err)
 	}
 }
 
-func run(mode, socketPath, eventSocketPath, message string, retries int, retryInterval time.Duration) error {
-	switch strings.ToLower(mode) {
+type runConfig struct {
+	mode            string
+	socketPath      string
+	eventSocketPath string
+	transportMode   string
+	port            int
+	message         string
+	chartXAxisMode  string
+	chartXAxisWindow int
+	retries         int
+	retryInterval   time.Duration
+}
+
+func (c runConfig) dialRender() (net.Conn, error) {
+	return dialWithRetry(c.transportMode, c.socketPath, c.port, c.retries, c.retryInterval)
+}
+
+func (c runConfig) newRenderSender() *persistentRenderSender {
+	return newPersistentRenderSender(c.transportMode, c.socketPath, c.port, c.retries, c.retryInterval)
+}
+
+func (c runConfig) newEventListener() (transport.Listener, error) {
+	switch strings.ToLower(c.transportMode) {
+	case "tcp":
+		return transport.NewTCPListener(c.port + 1)
+	default:
+		return transport.NewUnixListener(c.eventSocketPath)
+	}
+}
+
+func run(cfg runConfig) error {
+	switch strings.ToLower(cfg.mode) {
 	case "text":
-		if err := sendPayloadWithRetry(socketPath, []byte(message), retries, retryInterval); err != nil {
+		conn, err := cfg.dialRender()
+		if err != nil {
 			return err
 		}
-		log.Printf("送信完了 mode=%s", mode)
+		defer conn.Close()
+		if err := writeAll(conn, []byte(cfg.message)); err != nil {
+			return fmt.Errorf("送信に失敗しました: %w", err)
+		}
+		log.Printf("送信完了 mode=%s", cfg.mode)
 		return nil
 	case "render", "sdui":
-		payload, err := buildRenderPayload(message)
+		payload, err := buildRenderPayload(cfg.message)
 		if err != nil {
 			return fmt.Errorf("render payload 構築に失敗: %w", err)
 		}
-		if err := sendPayloadWithRetry(socketPath, payload, retries, retryInterval); err != nil {
+		conn, err := cfg.dialRender()
+		if err != nil {
 			return err
 		}
-		log.Printf("送信完了 mode=%s size=%d", mode, len(payload))
+		defer conn.Close()
+		if err := writeAll(conn, payload); err != nil {
+			return fmt.Errorf("送信に失敗しました: %w", err)
+		}
+		log.Printf("送信完了 mode=%s size=%d", cfg.mode, len(payload))
 		return nil
 	case "counter", "interactive":
-		return runCounterMode(socketPath, eventSocketPath, message, retries, retryInterval)
+		return runCounterMode(cfg)
 	case "linechart", "chart":
-		return runLineChartMode(socketPath, message, retries, retryInterval)
+		return runLineChartMode(cfg, cfg.chartXAxisMode)
+	case "linechart-fixed", "chart-fixed":
+		return runLineChartMode(cfg, runtime.LineChartXAxisModeFixed)
+	case "linechart-stretch", "chart-stretch":
+		return runLineChartMode(cfg, runtime.LineChartXAxisModeStretch)
 	case "dashboard":
-		return runDashboardMode(socketPath, message, retries, retryInterval)
+		return runDashboardMode(cfg)
 	case "workbench":
-		return runWorkbenchMode(socketPath, eventSocketPath, message, retries, retryInterval)
+		return runWorkbenchMode(cfg)
 	default:
-		return fmt.Errorf("不明なモードです: %s", mode)
+		return fmt.Errorf("不明なモードです: %s", cfg.mode)
 	}
 }
 
 type persistentRenderSender struct {
+	transportMode string
 	socketPath    string
+	port          int
 	retries       int
 	retryInterval time.Duration
 	conn          net.Conn
 }
 
-func newPersistentRenderSender(socketPath string, retries int, retryInterval time.Duration) *persistentRenderSender {
+func newPersistentRenderSender(transportMode, socketPath string, port, retries int, retryInterval time.Duration) *persistentRenderSender {
 	return &persistentRenderSender{
+		transportMode: transportMode,
 		socketPath:    socketPath,
+		port:          port,
 		retries:       retries,
 		retryInterval: retryInterval,
 	}
 }
 
 func (s *persistentRenderSender) SendDocument(document schema.Document) error {
-	payload, err := plist.Marshal(document, plist.BinaryFormat)
+	payload, err := json.Marshal(document)
 	if err != nil {
-		return fmt.Errorf("ドキュメント plist 化に失敗: %w", err)
+		return fmt.Errorf("ドキュメント JSON 化に失敗: %w", err)
 	}
 
 	return s.sendPayload(payload)
 }
 
 func (s *persistentRenderSender) SendPatch(document schema.PatchDocument) error {
-	payload, err := plist.Marshal(document, plist.BinaryFormat)
+	payload, err := json.Marshal(document)
 	if err != nil {
-		return fmt.Errorf("差分ドキュメント plist 化に失敗: %w", err)
+		return fmt.Errorf("差分ドキュメント JSON 化に失敗: %w", err)
 	}
 
 	return s.sendPayload(payload)
@@ -129,7 +196,7 @@ func (s *persistentRenderSender) ensureConnected() error {
 		return nil
 	}
 
-	conn, err := dialWithRetry(s.socketPath, s.retries, s.retryInterval)
+	conn, err := dialWithRetry(s.transportMode, s.socketPath, s.port, s.retries, s.retryInterval)
 	if err != nil {
 		return fmt.Errorf("ソケット接続に失敗しました: %w", err)
 	}
@@ -148,17 +215,23 @@ func (s *persistentRenderSender) Close() error {
 	return err
 }
 
-func runCounterMode(socketPath, eventSocketPath, title string, retries int, retryInterval time.Duration) error {
-	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
+func runCounterMode(cfg runConfig) error {
+	sender := cfg.newRenderSender()
 	defer sender.Close()
 
-	app := runtime.NewCounterApp(title)
+	app := runtime.NewCounterApp(cfg.message)
 	if err := sender.SendDocument(app.RenderDocument()); err != nil {
 		return fmt.Errorf("初回レンダリング送信に失敗: %w", err)
 	}
 
-	log.Printf("counter mode 起動: event_socket=%s", eventSocketPath)
-	return serveEvents(eventSocketPath, func(event schema.Event) error {
+	listener, err := cfg.newEventListener()
+	if err != nil {
+		return fmt.Errorf("イベントリスナー起動に失敗: %w", err)
+	}
+	defer listener.Close()
+
+	log.Printf("counter mode 起動: event=%s", listener.Addr())
+	return serveEvents(listener, func(event schema.Event) error {
 		if !app.ApplyEvent(event) {
 			log.Printf("未対応アクションを受信しました: %s", event.Action)
 			return nil
@@ -172,11 +245,13 @@ func runCounterMode(socketPath, eventSocketPath, title string, retries int, retr
 	})
 }
 
-func runLineChartMode(socketPath, title string, retries int, retryInterval time.Duration) error {
-	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
+func runLineChartMode(cfg runConfig, xAxisMode string) error {
+	sender := cfg.newRenderSender()
 	defer sender.Close()
 
-	app := runtime.NewLineChartApp(title, 60)
+	app := runtime.NewLineChartApp(cfg.message, 60)
+	app.SetXAxisMode(xAxisMode)
+	app.SetXAxisWindow(cfg.chartXAxisWindow)
 	random := rand.New(rand.NewSource(time.Now().UnixNano()))
 	cpuValue := 35.0 + random.Float64()*25.0
 	memoryValue := 45.0 + random.Float64()*20.0
@@ -189,7 +264,11 @@ func runLineChartMode(socketPath, title string, retries int, retryInterval time.
 		return fmt.Errorf("linechart 初回レンダリング送信に失敗: %w", err)
 	}
 
-	log.Printf("linechart mode 起動: interval=1s series=cpu,memory")
+	log.Printf(
+		"linechart mode 起動: interval=1s series=cpu,memory x_axis_mode=%s x_axis_window=%d",
+		app.XAxisMode(),
+		app.XAxisWindow(),
+	)
 	updateLoop := runtime.NewPeriodicLoop(time.Second)
 	if err := updateLoop.Run(context.Background(), func() error {
 		cpuValue = nextMetricValue(random, cpuValue, 0, 100, 12)
@@ -209,11 +288,11 @@ func runLineChartMode(socketPath, title string, retries int, retryInterval time.
 	return nil
 }
 
-func runDashboardMode(socketPath, title string, retries int, retryInterval time.Duration) error {
-	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
+func runDashboardMode(cfg runConfig) error {
+	sender := cfg.newRenderSender()
 	defer sender.Close()
 
-	app := runtime.NewDashboardApp(title)
+	app := runtime.NewDashboardApp(cfg.message)
 	random := rand.New(rand.NewSource(time.Now().UnixNano()))
 	app.Update(random)
 	if err := sender.SendDocument(app.RenderDocument()); err != nil {
@@ -235,17 +314,23 @@ func runDashboardMode(socketPath, title string, retries int, retryInterval time.
 	return nil
 }
 
-func runWorkbenchMode(socketPath, eventSocketPath, title string, retries int, retryInterval time.Duration) error {
-	sender := newPersistentRenderSender(socketPath, retries, retryInterval)
+func runWorkbenchMode(cfg runConfig) error {
+	sender := cfg.newRenderSender()
 	defer sender.Close()
 
-	app := runtime.NewWorkbenchApp(title)
+	app := runtime.NewWorkbenchApp(cfg.message)
 	if err := sender.SendDocument(app.RenderDocument()); err != nil {
 		return fmt.Errorf("workbench 初回レンダリング送信に失敗: %w", err)
 	}
 
-	log.Printf("workbench mode 起動: event_socket=%s", eventSocketPath)
-	return serveEvents(eventSocketPath, func(event schema.Event) error {
+	listener, err := cfg.newEventListener()
+	if err != nil {
+		return fmt.Errorf("イベントリスナー起動に失敗: %w", err)
+	}
+	defer listener.Close()
+
+	log.Printf("workbench mode 起動: event=%s", listener.Addr())
+	return serveEvents(listener, func(event schema.Event) error {
 		if !app.ApplyEvent(event) {
 			log.Printf("未対応アクションを受信しました: %s", event.Action)
 			return nil
@@ -274,17 +359,13 @@ func nextMetricValue(random *rand.Rand, current, min, max, maxDelta float64) flo
 	return next
 }
 
-func sendRenderDocument(socketPath string, document schema.Document, retries int, retryInterval time.Duration) error {
-	payload, err := plist.Marshal(document, plist.BinaryFormat)
+func sendRenderDocument(transportMode, socketPath string, port int, document schema.Document, retries int, retryInterval time.Duration) error {
+	payload, err := json.Marshal(document)
 	if err != nil {
-		return fmt.Errorf("ドキュメント plist 化に失敗: %w", err)
+		return fmt.Errorf("ドキュメント JSON 化に失敗: %w", err)
 	}
 
-	return sendPayloadWithRetry(socketPath, payload, retries, retryInterval)
-}
-
-func sendPayloadWithRetry(socketPath string, payload []byte, retries int, retryInterval time.Duration) error {
-	conn, err := dialWithRetry(socketPath, retries, retryInterval)
+	conn, err := dialWithRetry(transportMode, socketPath, port, retries, retryInterval)
 	if err != nil {
 		return fmt.Errorf("ソケット接続に失敗しました: %w", err)
 	}
@@ -406,24 +487,7 @@ func readAtLeast(reader io.Reader, buffer []byte, min int) (int, error) {
 	return offset, nil
 }
 
-func serveEvents(eventSocketPath string, handler func(event schema.Event) error) error {
-	if eventSocketPath == "" {
-		return errors.New("event socket path が空です")
-	}
-
-	if err := os.Remove(eventSocketPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("既存イベントソケット削除に失敗: %w", err)
-	}
-
-	listener, err := net.Listen("unix", eventSocketPath)
-	if err != nil {
-		return fmt.Errorf("イベントソケット待受に失敗: %w", err)
-	}
-	defer listener.Close()
-	defer func() {
-		_ = os.Remove(eventSocketPath)
-	}()
-
+func serveEvents(listener transport.Listener, handler func(event schema.Event) error) error {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -455,7 +519,7 @@ func serveEvents(eventSocketPath string, handler func(event schema.Event) error)
 
 func parseEventPayload(payload []byte) (schema.Event, error) {
 	var event schema.Event
-	if _, err := plist.Unmarshal(payload, &event); err == nil {
+	if err := json.Unmarshal(payload, &event); err == nil {
 		if event.Type != "" && event.Type != schema.MessageTypeEvent {
 			return schema.Event{}, fmt.Errorf("不正なイベント type: %s", event.Type)
 		}
@@ -486,14 +550,23 @@ func parseEventPayload(payload []byte) (schema.Event, error) {
 	}, nil
 }
 
-func dialWithRetry(socketPath string, retries int, retryInterval time.Duration) (net.Conn, error) {
+func dialWithRetry(transportMode, socketPath string, port, retries int, retryInterval time.Duration) (net.Conn, error) {
 	if retries < 0 {
 		retries = 0
 	}
 
+	dial := func() (net.Conn, error) {
+		switch strings.ToLower(transportMode) {
+		case "tcp":
+			return transport.DialTCP(port)
+		default:
+			return transport.DialUnix(socketPath)
+		}
+	}
+
 	var lastErr error
 	for attempt := 0; attempt <= retries; attempt++ {
-		conn, err := net.Dial("unix", socketPath)
+		conn, err := dial()
 		if err == nil {
 			return conn, nil
 		}
@@ -521,5 +594,5 @@ func buildRenderPayload(message string) ([]byte, error) {
 		).ID("root").Spacing(16),
 	)
 
-	return plist.Marshal(document, plist.BinaryFormat)
+	return json.Marshal(document)
 }

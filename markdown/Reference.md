@@ -74,9 +74,13 @@ AltStore で再署名してインストールする前提。
 * `--event-socket` (default: `/tmp/stargrace-events.sock`)  
   Event 受信待受 UDS
 * `--message` (default: `Stargrace Counter`)  
-  `text`/`render`/`counter`/`linechart`/`dashboard`/`workbench` モードで利用する表示文字列
+  `text`/`render`/`counter`/`linechart*`/`dashboard`/`workbench` モードで利用する表示文字列
 * `--mode` (default: `counter`)  
-  `counter` / `interactive` / `linechart` / `dashboard` / `workbench` / `render` / `sdui` / `text`
+  `counter` / `interactive` / `linechart` / `linechart-fixed` / `linechart-stretch` / `dashboard` / `workbench` / `render` / `sdui` / `text`
+* `--chart-x-axis-mode` (default: `stretch`)  
+  `linechart` 系モードで使う横軸モード（`stretch` / `fixed`）
+* `--chart-x-axis-window` (default: `60`)  
+  `linechart` 系モードで使う横軸サンプル幅
 * `--retries` (default: `40`)  
   Render ソケット接続のリトライ回数
 * `--retry-interval` (default: `250ms`)  
@@ -87,7 +91,9 @@ AltStore で再署名してインストールする前提。
 * `text`: `--message` のプレーンテキストを送信
 * `render` / `sdui`: 固定レイアウトの Render ドキュメントを binary plist で送信
 * `counter` / `interactive`: Counter 状態を保持し、イベント受信ごとに再レンダリング
-* `linechart`: 初回は全体 `render`、以後は自動差分生成された `patch` を再送
+* `linechart`: 初回は全体 `render`、以後は自動差分生成された `patch` を再送（`--chart-x-axis-mode` が有効）
+* `linechart-fixed`: `linechart` と同じだが横軸モードを強制 `fixed`
+* `linechart-stretch`: `linechart` と同じだが横軸モードを強制 `stretch`
 * `dashboard`: 初回は全体 `render`、以後は自動差分生成された `patch` を再送
 * `workbench`: 画面遷移・入力拡張・非同期状態を持つ統合サンプル
 
@@ -284,6 +290,8 @@ AltStore で再署名してインストールする前提。
 * `unit`: 値単位（例: `%` / `MB`）
 * `series`: 複数系列データ配列
 * `thresholds`: しきい値線データ配列
+* `chart_x_axis_mode`: 横軸モード（`stretch` / `fixed`）
+* `chart_x_axis_window`: 横軸固定幅サンプル数（`fixed` で利用）
 
 #### linechart series
 
@@ -354,6 +362,8 @@ AltStore で再署名してインストールする前提。
 * `(*Element).ChartUnit(value string) *Element`
 * `(*Element).ChartSeries(series []schema.LineChartSeries) *Element`
 * `(*Element).ChartThresholds(thresholds []schema.LineChartThreshold) *Element`
+* `(*Element).ChartXAxisMode(value string) *Element`
+* `(*Element).ChartXAxisWindow(value int) *Element`
 * `(*Element).Child(children ...*Element) *Element`
 
 `Child()` は `nil` 要素を無視して追加します。
@@ -400,7 +410,12 @@ doc := ui.Document(root)
 * 初回に全体 `render` を送信
 * 1 秒ごとに CPU/Memory の 2 系列値を更新
 * 自動差分で変更ノードのみ `patch` 更新
-* `min/max/unit/series/thresholds` は差分ノード内に含めて送信
+* `min/max/unit/series/thresholds/chart_x_axis_mode/chart_x_axis_window` は差分ノード内に含めて送信
+
+横軸モード:
+
+* `stretch`: サンプル数に応じて横軸スケールを再計算する
+* `fixed`: 横軸幅を固定し、左端から線が伸びる
 
 内部実装:
 

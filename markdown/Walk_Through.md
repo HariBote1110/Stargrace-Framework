@@ -52,19 +52,27 @@ make bundle-ipa
 
 ## 折れ線グラフサンプルの確認
 
-1. linechart モードで開発起動する。
+1. 横軸伸長モード（`stretch`）で開発起動する。
 
 ```bash
 MODE=linechart MESSAGE="Task Manager Style Graph" make dev
 ```
 
-2. `CPU` と `Memory` の 2 系列が 1 秒ごとに更新されることを確認する。
-3. しきい値線（`High` / `Critical`）が描画されることを確認する。
-4. タイトルが太字・大きめサイズ、サブタイトル/最新値が副次色で表示されることを確認する。
-5. ルートやグラフ周辺の余白（`padding`）が適用されていることを確認する。
-6. 初回表示後も `line_chart` と `chart_latest` が継続更新されることを確認する（差分更新）。
-7. `chart_latest` の値表示が単位付きで安定表示されることを確認する。
-8. 反映レート上限を確認したい場合は `STARGRACE_RENDER_MAX_FPS=20` を併用する。
+2. 初期サンプルが少ない状態から、更新ごとに線が全幅へ再スケールされることを確認する。
+3. 次に横軸固定モード（`fixed`）で起動する。
+
+```bash
+MODE=linechart-fixed MESSAGE="Task Manager Style Graph (Fixed Axis)" make dev
+```
+
+4. データが無い状態から左端で線が生え、更新に合わせて右方向へ伸びることを確認する。
+5. `CPU` と `Memory` の 2 系列が 1 秒ごとに更新されることを確認する。
+6. しきい値線（`High` / `Critical`）が描画されることを確認する。
+7. タイトルが太字・大きめサイズ、サブタイトル/最新値が副次色で表示されることを確認する。
+8. ルートやグラフ周辺の余白（`padding`）が適用されていることを確認する。
+9. 初回表示後も `line_chart` と `chart_latest` が継続更新されることを確認する（差分更新）。
+10. `chart_latest` の値表示が単位付きで安定表示されることを確認する。
+11. 反映レート上限を確認したい場合は `STARGRACE_RENDER_MAX_FPS=20` を併用する。
 
 ## 通信基盤更新の確認
 
